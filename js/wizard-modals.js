@@ -514,19 +514,17 @@ const WizardModals = (() => {
         else loose.push(akt);
       };
       for (const akt of catalogNow.akts || []) addAkt(akt);
-      for (const akt of catalogNow.trash || []) addAkt(akt);
-      if (liveDraft) {
-        if (liveDraft.id) byId.set(liveDraft.id, liveDraft);
-        else loose.push(liveDraft);
-      }
+      addAkt(liveDraft);
       const registry = getRegistryItems();
+      const byTitle = new Map();
       for (const akt of [...byId.values(), ...loose]) {
         for (const viol of akt.violations || []) {
           if (!ViolationSearch.placesMatch(viol?.mesto, place)) continue;
           const rawTitle = String(viol?.title || '').trim();
           const key = ViolationSearch.normalize(rawTitle);
           if (!key) continue;
-          const reg = registryItemForNorm(registry, key) || registryItemForUserTitle(rawTitle);
+          if (!byTitle.has(key)) byTitle.set(key, registryItemForUserTitle(rawTitle));
+          const reg = byTitle.get(key);
           if (!reg?.title) continue;
           const registryKey = ViolationSearch.normalize(reg.title);
           if (!registryKey) continue;
@@ -562,13 +560,6 @@ const WizardModals = (() => {
       return out;
     }
 
-    function isBrowseQuery(query) {
-      const parsed = ViolationSearch.parseQuery(query);
-      if (parsed.phrases?.length) return false;
-      const stop = ViolationSearch.STOP_WORDS;
-      return !(parsed.tokens || []).some((token) => !stop?.has?.(token));
-    }
-
     function registryTitleKey(title) {
       return ViolationSearch.normalize(title || '');
     }
@@ -579,12 +570,16 @@ const WizardModals = (() => {
         const byId = list.find((row) => row.id === id);
         if (byId) return byId;
       }
+      const key = titleKey || registryTitleKey(title);
       if (number !== undefined && number !== null && String(number).trim() !== '') {
         const n = Number(number);
-        const byNum = list.find((row) => row.number === n || String(row.number) === String(number));
+        // В импортированном реестре номера могут повторяться.
+        const byNum = list.find((row) =>
+          (row.number === n || String(row.number) === String(number)) &&
+          (!key || registryTitleKey(row.title) === key)
+        );
         if (byNum) return byNum;
       }
-      const key = titleKey || registryTitleKey(title);
       if (key) {
         const byNorm = registryItemForNorm(list, key);
         if (byNorm) return byNorm;
@@ -630,12 +625,14 @@ const WizardModals = (() => {
         .map((row) => {
           const item = row.reg;
           const ds = registryRowDataset(item);
+          const few = row.count % 10 >= 2 && row.count % 10 <= 4 &&
+            !(row.count % 100 >= 12 && row.count % 100 <= 14);
           return `
           <div class="viol-registry-result-item" data-reg-id="${AktUtils.escapeHtml(ds.id)}" data-reg-number="${AktUtils.escapeHtml(ds.number)}" data-reg-title="${AktUtils.escapeHtml(ds.titleKey)}">
             <span class="vr-result-num${ds.number ? '' : ' vr-result-num--muted'}">${AktUtils.escapeHtml(ds.number || '·')}</span>
             <div class="vr-result-body">
               <div class="vr-result-title">${AktUtils.escapeHtml(item.title || '')}${alreadyBadge(item.title)}</div>
-              <div class="mv-suggest-count">${row.count} раз</div>
+              <div class="mv-suggest-count">${row.count} ${few ? 'раза' : 'раз'}</div>
             </div>
           </div>`;
         })
@@ -663,10 +660,6 @@ const WizardModals = (() => {
       const btn = registryAddButtonHtml(query);
       if (!btn) return '';
       return `<div class="viol-registry-add-strip">${btn}</div>`;
-    }
-
-    function hasStrongRegistryMatch(ranked) {
-      return (ranked || []).some((row) => row.full && row.score > 0);
     }
 
     function renderNotFound(query) {
@@ -717,16 +710,13 @@ const WizardModals = (() => {
     function renderRegistryResults(query) {
       const items = getRegistryItems();
       const q = String(query ?? '');
-      if (isBrowseQuery(q)) return renderBrowse(items);
       const mesto = currentMestoValue().trim();
       const placeCounts = mesto ? placeStatsForCurrentMesto().counts : {};
-      const result = ViolationSearch.suggestRegistry(items, q, { placeCounts });
-      const addStrip = renderAddRegistryStrip(q);
-      if (!result.ranked.length) return renderNotFound(q);
-      if (!hasStrongRegistryMatch(result.ranked) && q.trim().length >= 2) {
-        return `${renderNotFound(q)}${renderRanked(result.ranked)}`;
-      }
-      return renderRanked(result.ranked) + addStrip;
+      const { empty, ranked } = ViolationSearch.suggestRegistry(items, q, { placeCounts });
+      if (empty) return renderBrowse(items);
+      if (!ranked.length) return renderNotFound(q);
+      const heading = ranked[0].full ? '' : '<div class="mv-suggest-label">Частичные совпадения</div>';
+      return heading + renderRanked(ranked) + renderAddRegistryStrip(q);
     }
 
     function openRegistryAddForm() {

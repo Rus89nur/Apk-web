@@ -21,17 +21,17 @@ const ViolationSearch = (() => {
 
   const STOP_WORDS = new Set([
     'в', 'во', 'на', 'по', 'с', 'со', 'к', 'ко', 'о', 'об', 'у', 'от', 'из',
-    'для', 'при', 'до', 'за', 'а', 'и', 'или', 'это', 'как', 'же', 'бы', 'ли', 'то', 'что',
+    'для', 'при', 'до', 'за', 'а', 'и', 'или', 'это', 'как', 'же', 'бы', 'ли', 'то', 'что', 'где',
   ]);
   /** Не участвует в подсчёте «полного» совпадения — иначе «не» встречается почти в каждой формулировке. */
   const SUGGEST_WEAK_TOKENS = new Set(['не']);
 
-  const ABSENCE_QUERY = new Set(['нет', 'отсутствует', 'отсутствуют', 'нету']);
-  const ABSENCE_FIELD = new Set(['нет', 'отсутствует', 'отсутствуют', 'нету', 'не', 'без']);
+  const ABSENCE_QUERY = new Set(['нет', 'отсутствует', 'отсутствуют', 'отсутствие', 'нету', 'без']);
+  const LABOR_SAFETY = /(^|[^А-Яа-яЁё])ОТ(?![А-Яа-яЁё])/;
 
   const STEM_ENDINGS = [
     'иями', 'ями', 'ами', 'ого', 'его', 'ому', 'ему', 'ыми', 'ими',
-    'ах', 'ях', 'ов', 'ев', 'ом', 'ем', 'ам', 'ям',
+    'ах', 'ях', 'ов', 'ев', 'ом', 'ем', 'ам', 'ям', 'им', 'ым', 'ей', 'ия', 'ии', 'ию',
     'ой', 'ый', 'ий', 'ая', 'яя', 'ое', 'ее', 'ые', 'ие', 'ых', 'их', 'ую', 'юю',
     'а', 'я', 'ы', 'и', 'у', 'ю', 'е', 'о', 'ь',
   ];
@@ -39,28 +39,49 @@ const ViolationSearch = (() => {
   const SYNONYM_GROUPS = [
     ['каска', 'шлем'],
     ['работник', 'рабочий', 'персонал'],
-    ['огнетушитель'],
+    ['осмотр', 'осматривать', 'осматривают', 'проверка', 'проверяли', 'проверили'],
+    ['неисправный', 'неисправен', 'сломанный', 'сломан', 'сломался', 'сломалась', 'разбитый', 'поломка'],
+    ['повреждение', 'поврежденный', 'поврежден', 'порван'],
+    ['просрочен', 'просроченный', 'истек', 'истекший'],
+    ['пломба', 'опломбировано', 'опломбирован', 'опломбирование'],
+    ['заблокирован', 'закрыт', 'заперт'],
+    ['машина', 'автомобиль', 'авто', 'автотранспортный'],
+    ['привязь', 'страховка'],
+    ['колпак', 'плафон', 'рассеиватель'],
+    ['скрутка', 'скручен', 'скрутили', 'скрутить'],
+    ['предмет', 'вещь', 'вещи'],
+    ['комплект', 'укомплектован', 'укомплектованность'],
     ['перезаряд', 'перезарядк', 'перезарядка', 'перезаряж', 'перезаряжен', 'зарядк', 'зарядка'],
     ['щитовая', 'электрощитовая'],
-    ['захламление', 'загромождение'],
+    ['захламление', 'загромождение', 'завален', 'заставлен', 'загроможден', 'захламлен'],
     ['светильник', 'лампа', 'электролампа'],
     ['эвакуация', 'эвакуационный'],
     ['ппр', 'противопожарный', 'противопожарного'],
-    ['проход', 'проезд'],
+    ['проход', 'проезд', 'путь', 'путях', 'путей', 'пути'],
     ['лестница', 'стремянка'],
     ['знак', 'табличка'],
     ['перчатки', 'рукавицы'],
     ['баллон', 'газобаллон'],
-    ['провод', 'кабель', 'проводка', 'электропроводка'],
+    ['провод', 'кабель', 'проводка', 'электропроводка', 'электропровод'],
     ['розетка', 'электророзетка'],
     ['аптечка', 'медикаменты'],
     ['ограждение', 'перила'],
     ['котлован', 'траншея'],
     ['мусор', 'отходы'],
-    ['курение', 'курит'],
-    ['инструктаж', 'инструкция'],
+    ['курение', 'курит', 'курят', 'курили', 'курить'],
+    ['проведен', 'провели', 'проводили', 'проведение'],
+    ['прошел', 'проходят', 'прошли', 'прохождение'],
     ['сиз', 'спецодежда'],
   ];
+
+  // Сокращения раскрываем только в подборе, не меняя строгий поиск.
+  const ABBREVIATIONS = new Map([
+    ['пб', ['пожарная', 'безопасность']],
+    ['от', ['охрана', 'труд']],
+    ['сиз', ['средства', 'индивидуальной', 'защиты']],
+    ['медосмотр', ['медицинский', 'осмотр']],
+    ['ушм', ['шлифовальный', 'инструмент']],
+  ]);
 
   function normalize(str) {
     return String(str ?? '')
@@ -292,9 +313,8 @@ const ViolationSearch = (() => {
     return expanded ? expanded.split(' ').filter(Boolean) : [];
   }
 
-  const stemCache = new Map();
-
   function stemRu(word) {
+    if (/^щит(а|у|е|ом|ы|ов|ам|ами|ах)$/.test(word)) return 'щит';
     if (!word || word.length < 5 || isDigits(word)) return word;
     for (const ending of STEM_ENDINGS) {
       if (!word.endsWith(ending)) continue;
@@ -305,77 +325,47 @@ const ViolationSearch = (() => {
     return word;
   }
 
-  function stemRuCached(word) {
-    if (!word) return word;
-    let cached = stemCache.get(word);
-    if (cached === undefined) {
-      cached = stemRu(word);
-      stemCache.set(word, cached);
+  // Вычисляем основы один раз. Не связываем разные предметы только по общей
+  // приставке (например, электророзетку и электроинструмент).
+  const synonyms = new Map();
+  for (const group of SYNONYM_GROUPS) {
+    const stems = new Set(group.map(stemRu));
+    for (const stem of stems) synonyms.set(stem, stems);
+  }
+
+  // У записей реестра могут меняться поля без замены самого объекта.
+  const suggestCache = new WeakMap();
+  const suggestWeights = {
+    title: 40, description: 32, number: 35, subTitle: 16, vid: 14, formulaFromRules: 10,
+  };
+
+  function suggestFields(item) {
+    const fields = registryFields(item);
+    const cached = suggestCache.get(item);
+    if (cached && Object.keys(fields).every((key) => fields[key] === cached[key].raw)) {
+      return cached;
     }
-    return cached;
-  }
-
-  const SUGGEST_TYPO_FIELD_KEYS = new Set(['title', 'description']);
-  const SUGGEST_SHARED_ROOT_FIELD_KEYS = new Set(['title', 'description']);
-
-  function stemsMatch(a, b) {
-    if (!a || !b) return false;
-    if (a === b) return true;
-    if (a.length >= 5 && b.length >= 5 && (a.endsWith(b) || b.endsWith(a))) return true;
-    return false;
-  }
-
-  function exactOrPrefix(token, field) {
-    if (!token || !field.expanded) return false;
-    if (field.expanded.includes(token)) return true;
-    if (token.length < MIN_PREFIX_LEN) return false;
-    return wordsOf(field.expanded).some(
-      (word) => word.length >= MIN_PREFIX_LEN && (word.startsWith(token) || token.startsWith(word))
-    );
-  }
-
-  function isExactWord(token, field) {
-    return wordsOf(field.expanded).some((word) => word === token);
-  }
-
-  function sharedRootHit(token, field) {
-    if (!token || !field.expanded || isDigits(token) || token.length < 9) return false;
-    const tokenStem = stemRuCached(token);
-    const minRoot = tokenStem.length >= 10 ? 7 : 6;
-    const maxRoot = Math.min(tokenStem.length, 11);
-    for (let len = maxRoot; len >= minRoot; len -= 1) {
-      const root = tokenStem.slice(0, len);
-      if (root.length < minRoot) break;
-      if (
-        wordsOf(field.expanded).some((word) => {
-          if (isDigits(word) || word.length < minRoot) return false;
-          const wordStem = stemRuCached(word);
-          return wordStem.startsWith(root) || word.startsWith(root);
-        })
-      ) {
-        return true;
-      }
+    const { maps } = buildFieldMaps(fields, suggestWeights);
+    for (const field of Object.values(maps)) {
+      field.words = new Set(wordsOf(field.expanded));
+      field.stems = new Set(Array.from(field.words, stemRu));
+      // «Не оснащён огнетушителем» означает отсутствие предмета, «не опломбирован» — нет.
+      field.missing = /(?:^| )не (?:оснащен|обеспечен|оборудован|укомплектован|установлен|имеет|имеют|применя|использу)/.test(field.norm);
     }
-    return false;
+    if (item && typeof item === 'object') suggestCache.set(item, maps);
+    return maps;
   }
 
-  function stemHit(token, field, fieldKey) {
-    if (!token || !field.expanded || isDigits(token)) return false;
-    const tokenStem = stemRuCached(token);
-    const wordStemHit = wordsOf(field.expanded).some((word) => {
-      if (isDigits(word)) return false;
-      return stemsMatch(tokenStem, stemRuCached(word));
-    });
-    if (wordStemHit) return true;
-    if (fieldKey && !SUGGEST_SHARED_ROOT_FIELD_KEYS.has(fieldKey)) return false;
-    return sharedRootHit(token, field);
-  }
-
+  // Ограниченное расстояние редактирования с перестановкой двух соседних букв.
   function levenshteinWithin(a, b, maxDist) {
     if (a === b) return 0;
     const la = a.length;
     const lb = b.length;
+    // В коротких основах допускаем перестановку, но не подмену буквы
+    // («маска» → «каска», «маска» → «масло»).
+    const substitution = la === 4 && lb === 4 ? 2 : 1;
     if (Math.abs(la - lb) > maxDist) return maxDist + 1;
+    let beforePrev;
     let prev = new Array(lb + 1);
     for (let j = 0; j <= lb; j += 1) prev[j] = j;
     for (let i = 1; i <= la; i += 1) {
@@ -384,165 +374,94 @@ const ViolationSearch = (() => {
       let rowMin = cur[0];
       const ca = a.charCodeAt(i - 1);
       for (let j = 1; j <= lb; j += 1) {
-        const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+        const cost = ca === b.charCodeAt(j - 1) ? 0 : substitution;
         const del = prev[j] + 1;
         const ins = cur[j - 1] + 1;
         const sub = prev[j - 1] + cost;
-        const val = del < ins ? (del < sub ? del : sub) : (ins < sub ? ins : sub);
+        let val = Math.min(del, ins, sub);
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+          val = Math.min(val, beforePrev[j - 2] + 1);
+        }
         cur[j] = val;
         if (val < rowMin) rowMin = val;
       }
       if (rowMin > maxDist) return maxDist + 1;
+      beforePrev = prev;
       prev = cur;
     }
     return prev[lb];
   }
 
-  function typoHit(token, field) {
-    if (!token || !field.expanded || isDigits(token) || token.length < 5) return false;
-    const maxDist = token.length >= 8 ? 2 : 1;
-    return wordsOf(field.expanded).some((word) => {
-      if (!word || isDigits(word) || word.length < 5) return false;
-      if (Math.abs(word.length - token.length) > maxDist) return false;
-      const dist = levenshteinWithin(token, word, maxDist);
-      return dist > 0 && dist <= maxDist;
-    });
-  }
-
-  function synonymNeedles(token) {
-    if (!token || isDigits(token)) return [];
-    const tokenStem = stemRu(token);
-    const needles = [];
-    const seen = new Set();
-    for (const group of SYNONYM_GROUPS) {
-      const belongs = group.some((lemma) => {
-        if (lemma === token) return true;
-        const lemmaStem = stemRu(lemma);
-        if (stemsMatch(tokenStem, lemmaStem) || stemsMatch(tokenStem, lemma) || stemsMatch(token, lemmaStem)) {
-          return true;
-        }
-        if (token.length >= MIN_PREFIX_LEN && lemma.length >= MIN_PREFIX_LEN) {
-          return lemma.startsWith(token) || token.startsWith(lemma);
-        }
-        return false;
-      });
-      if (!belongs) continue;
-      for (const lemma of group) {
-        if (lemma === token || seen.has(lemma)) continue;
-        seen.add(lemma);
-        needles.push(lemma);
-      }
-    }
-    return needles;
-  }
-
-  function absenceHit(token, field) {
-    if (!ABSENCE_QUERY.has(token) || !field.expanded) return { hit: false, exactWord: false };
-    const words = wordsOf(field.expanded);
-    return {
-      hit: words.some((word) => ABSENCE_FIELD.has(word)),
-      exactWord: words.some((word) => word === token),
-    };
-  }
-
-  function applyMech(mech, token, field, fieldKey) {
-    if (!field?.expanded) return { hit: false, exactWord: false };
-    if (mech === 'exact') {
-      const hit = exactOrPrefix(token, field);
-      return { hit, exactWord: hit && isExactWord(token, field) };
-    }
-    if (mech === 'stem') return { hit: stemHit(token, field, fieldKey), exactWord: false };
-    if (mech === 'synonym') {
-      let hit = false;
-      let exactWord = false;
-      for (const needle of synonymNeedles(token)) {
-        if (!(exactOrPrefix(needle, field) || stemHit(needle, field, fieldKey))) continue;
-        hit = true;
-        if (isExactWord(needle, field)) exactWord = true;
-      }
-      const absence = absenceHit(token, field);
-      if (absence.hit) {
-        hit = true;
-        if (absence.exactWord) exactWord = true;
-      }
-      return { hit, exactWord };
-    }
-    if (mech === 'typo') return { hit: typoHit(token, field), exactWord: false };
-    return { hit: false, exactWord: false };
-  }
-
-  function matchToken(token, maps, options = {}) {
-    const suggest = options.suggest === true;
-    const mechs = suggest ? ['exact', 'stem', 'synonym'] : ['exact', 'stem', 'synonym', 'typo'];
-    for (const mech of mechs) {
-      let best = 0;
-      let any = false;
-      let title = false;
-      for (const [key, field] of Object.entries(maps)) {
-        const res = applyMech(mech, token, field, key);
-        if (!res.hit) continue;
-        any = true;
-        const weight = field.weight + (res.exactWord ? 8 : 0);
-        if (weight > best) best = weight;
-        if (key === 'title') title = true;
-      }
-      if (any) return { weight: best, mechanism: mech, title };
-    }
-    if (suggest && token.length >= 5) {
-      let best = 0;
-      let any = false;
-      let title = false;
-      for (const key of SUGGEST_TYPO_FIELD_KEYS) {
-        const field = maps[key];
-        if (!field) continue;
-        const res = applyMech('typo', token, field, key);
-        if (!res.hit) continue;
-        any = true;
-        const weight = field.weight + (res.exactWord ? 8 : 0);
-        if (weight > best) best = weight;
-        if (key === 'title') title = true;
-      }
-      if (any) return { weight: best, mechanism: 'typo', title };
-    }
-    return null;
-  }
-
-  function quickSuggestItemHit(item, token, phrases) {
-    const fields = registryFields(item);
-    const title = normalize(fields.title);
-    const description = normalize(fields.description || '');
-    if ((phrases || []).some((phrase) => title.includes(phrase) || description.includes(phrase))) {
-      return true;
-    }
-    if (!token) return false;
-    if (title.includes(token) || description.includes(token)) return true;
-    if (token.length >= MIN_PREFIX_LEN) {
-      const titleWords = title ? title.split(' ') : [];
-      if (titleWords.some((w) => w.startsWith(token) || token.startsWith(w))) return true;
-    }
-    for (const needle of synonymNeedles(token)) {
-      if (title.includes(needle) || description.includes(needle)) return true;
-    }
-    if (token.length >= 9) {
-      const root = stemRuCached(token).slice(0, 7);
-      if (root.length >= 6) {
-        const titleWords = title ? title.split(' ') : [];
-        if (
-          titleWords.some((w) => w.startsWith(root) || stemRuCached(w).startsWith(root)) ||
-          (description && description.includes(root))
-        ) {
-          return true;
-        }
-      }
+  function typoHit({ token, stem }, field) {
+    if (token.length < 5 || token.length > 32 || /\d/.test(token)) return false;
+    const maxDist = stem.length >= 8 ? 2 : 1;
+    for (const word of field.stems) {
+      if (word.length < 4 || Math.abs(word.length - stem.length) > maxDist || /\d/.test(word)) continue;
+      if (stem.length < 6 && word[0] !== stem[0] && !(word[0] === stem[1] && word[1] === stem[0])) continue;
+      if (levenshteinWithin(stem, word, maxDist) <= maxDist) return true;
     }
     return false;
   }
 
-  function descriptionTokenHit(token, field) {
-    if (!field?.expanded) return false;
-    if (applyMech('exact', token, field, 'description').hit) return true;
-    if (applyMech('stem', token, field, 'description').hit) return true;
-    return applyMech('synonym', token, field, 'description').hit;
+  function queryTerm(token, tokens) {
+    const stem = stemRu(token);
+    const aliases = new Set(synonyms.get(stem));
+    // Просрочка у разных предметов означает разное. Не подмешиваем
+    // перезарядку в запросы про аптечки и сроки испытания лестниц.
+    if (aliases.has(stemRu('просрочен')) && tokens.some((t) => t.startsWith('огнетуш'))) {
+      aliases.add(stemRu('перезарядка'));
+    }
+    const absence = ABSENCE_QUERY.has(token);
+    if (absence) {
+      for (const word of ABSENCE_QUERY) aliases.add(stemRu(word));
+    }
+    const expansion = ABBREVIATIONS.get(stem)?.map(stemRu);
+    return { token, stem, aliases, expansion, absence };
+  }
+
+  function fieldMatch(term, field, key) {
+    const { token, stem, aliases, expansion } = term;
+    // В исходном тексте отличаем аббревиатуру ОТ от предлога «от».
+    if (token === 'от') {
+      if (LABOR_SAFETY.test(field.raw)) return 'exact';
+      return expansion.every((part) => field.stems.has(part)) ? 'synonym' : null;
+    }
+    if (field.words.has(token)) return 'exact';
+    if (isDigits(token)) return null;
+    if (field.stems.has(stem)) return 'stem';
+    if (term.absence && field.missing) return 'synonym';
+    if (!term.absence && key !== 'formulaFromRules' && token.length >= MIN_PREFIX_LEN) {
+      for (const word of field.words) {
+        if (word.startsWith(token)) return 'prefix';
+      }
+    }
+    if (expansion && expansion.every((part) => field.stems.has(part))) return 'synonym';
+    for (const alias of aliases) {
+      if (field.stems.has(alias)) return 'synonym';
+    }
+    return null;
+  }
+
+  // Сравниваем качество совпадения и поле вместе. Словоформа в названии
+  // важнее буквального упоминания в длинном тексте пункта правил.
+  const matchQuality = { exact: 1.2, stem: 1, prefix: 0.9, synonym: 0.8, typo: 0.65 };
+
+  function matchToken(term, maps) {
+    let best = null;
+    let inTitle = false;
+    let inDescription = false;
+    for (const [key, field] of Object.entries(maps)) {
+      let mechanism = fieldMatch(term, field, key);
+      if (!mechanism && (key === 'title' || key === 'description') && typoHit(term, field)) {
+        mechanism = 'typo';
+      }
+      if (!mechanism) continue;
+      if (key === 'title') inTitle = true;
+      if (key === 'description') inDescription = true;
+      const weight = field.weight * matchQuality[mechanism];
+      if (!best || weight > best.weight) best = { weight, mechanism };
+    }
+    return best && { ...best, inTitle, inDescription };
   }
 
   function phraseScore(phrase, maps) {
@@ -551,7 +470,7 @@ const ViolationSearch = (() => {
     for (const field of Object.values(maps)) {
       if (!phrase || !field.expanded || !field.expanded.includes(phrase)) continue;
       hit = true;
-      const exact = wordsOf(field.expanded).some((word) => word === phrase);
+      const exact = field.words.has(phrase);
       best = Math.max(best, field.weight + (exact ? 8 : 0));
     }
     return hit ? best : -1;
@@ -561,34 +480,36 @@ const ViolationSearch = (() => {
     const tokens = [];
     const weak = [];
     const seen = new Set();
+    const laborSafety = LABOR_SAFETY.test(parsed.raw);
     for (const token of parsed.tokens) {
-      if (!token || STOP_WORDS.has(token) || seen.has(token)) continue;
+      if (!token || seen.has(token)) continue;
+      if (STOP_WORDS.has(token) && !(laborSafety && token === 'от')) continue;
       seen.add(token);
       if (SUGGEST_WEAK_TOKENS.has(token)) weak.push(token);
       else tokens.push(token);
     }
-    return { tokens, weak };
+    const terms = tokens.map((t) => queryTerm(t, tokens));
+    if (weak.includes('не')) {
+      for (const term of terms) {
+        if (['работает', 'работают'].includes(term.token)) term.aliases.add(stemRu('неисправный'));
+      }
+    }
+    return { tokens: terms, weak: weak.map((t) => queryTerm(t, tokens)) };
   }
 
   function suggestRegistry(items, query, { placeCounts } = {}) {
     const parsed = parseQuery(query);
     const { tokens, weak } = suggestTokens(parsed);
-    if (!parsed.phrases.length && !tokens.length && !weak.length) {
+    if (!parsed.phrases.length && !tokens.length) {
       return { empty: true, ranked: [] };
     }
 
     const counts = placeCounts || {};
     const ranked = [];
-    let pool = items || [];
-    if (tokens.length || parsed.phrases.length) {
-      const filtered = pool.filter((item) => {
-        if (parsed.phrases.some((phrase) => quickSuggestItemHit(item, '', [phrase]))) return true;
-        return tokens.some((token) => quickSuggestItemHit(item, token, parsed.phrases));
-      });
-      if (filtered.length) pool = filtered;
-    }
-    for (const item of pool) {
-      const { maps } = buildFieldMaps(registryFields(item), fieldWeightsRegistry());
+    const hasSubject = tokens.some((term) => !term.absence);
+    const required = parsed.phrases.length + tokens.length;
+    for (const item of items || []) {
+      const maps = suggestFields(item);
       let matched = 0;
       let weightSum = 0;
       let phraseMiss = false;
@@ -606,25 +527,30 @@ const ViolationSearch = (() => {
       let typo = false;
       let synonym = false;
       let allInTitle = tokens.length > 1;
-      for (const token of tokens) {
-        const hit = matchToken(token, maps, { suggest: true });
+      let allInDescription = tokens.length > 1;
+      let subjectMatched = parsed.phrases.length > 0;
+      for (const term of tokens) {
+        const hit = matchToken(term, maps);
         if (!hit) {
           allInTitle = false;
+          allInDescription = false;
           continue;
         }
         matched += 1;
-        weightSum += hit.weight;
-        if (!hit.title) allInTitle = false;
+        if (!term.absence) subjectMatched = true;
+        weightSum += term.absence ? hit.weight * 0.5 : hit.weight;
+        if (!hit.inTitle) allInTitle = false;
+        if (!hit.inDescription) allInDescription = false;
         if (hit.mechanism === 'typo') typo = true;
         if (hit.mechanism === 'synonym') synonym = true;
       }
-      for (const token of weak) {
-        const hit = matchToken(token, maps, { suggest: true });
-        if (hit) weightSum += hit.weight * 0.35;
+      // Одного «нет» или «без» недостаточно для выдачи по запросу с предметом.
+      if (!matched || (hasSubject && !subjectMatched)) continue;
+      for (const term of weak) {
+        const hit = matchToken(term, maps);
+        if (hit) weightSum += hit.weight * 0.2;
       }
 
-      const required = parsed.phrases.length + tokens.length;
-      if (!matched || matched < 1) continue;
       const full = matched === required;
       let score = full
         ? weightSum + (allInTitle ? 25 : 0)
@@ -633,21 +559,17 @@ const ViolationSearch = (() => {
       const reasons = [];
       if (typo) reasons.push('исправлена опечатка');
       if (synonym) reasons.push('синоним');
-      const titleKey = normalize(item?.title);
+      const titleKey = maps.title.norm;
       const placeCount = Number(counts[titleKey] || 0);
       if (titleKey && placeCount >= 1) {
-        score += PLACE_BONUS;
-        reasons.push('часто в этом месте');
+        // Повторы помогают различить близкие варианты, но не заменяют совпадение текста.
+        const bonus = PLACE_BONUS * placeCount / (placeCount + 1);
+        score += Math.min(score * 0.5, bonus);
+        reasons.push(placeCount > 1 ? 'часто в этом месте' : 'встречалось в этом месте');
       }
-      if (tokens.length >= 2 && maps.description) {
-        let descHits = 0;
-        for (const token of tokens) {
-          if (descriptionTokenHit(token, maps.description)) descHits += 1;
-        }
-        if (descHits === tokens.length) {
-          score += DESCRIPTION_ALL_TOKENS_BONUS;
-          reasons.push('описание в реестре');
-        }
+      if (allInDescription) {
+        score += DESCRIPTION_ALL_TOKENS_BONUS;
+        reasons.push('описание в реестре');
       }
 
       ranked.push({ item, score, matched, required, full, reasons });

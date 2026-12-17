@@ -1,10 +1,10 @@
-const CACHE_NAME = 'gazprom-web-v395';
+const CACHE_NAME = 'gazprom-web-v396';
 const IS_LOCALHOST = self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './css/app.css?v=395',
+  './css/app.css?v=396',
   './css/appearance.css?v=346',
   './js/appearance.js?v=272',
   './js/idb-connection.js?v=22',
@@ -14,7 +14,7 @@ const STATIC_ASSETS = [
   './js/akt-utils.js?v=41',
   './js/toast.js?v=2',
   './js/mobile-overlay.js?v=51',
-  './js/violation-search.js?v=6',
+  './js/violation-search.js?v=7',
   './js/photo-lightbox.js?v=1',
   './js/wizard-violations-ui.js?v=4',
   './js/violation-templates.js?v=24',
@@ -35,7 +35,7 @@ const STATIC_ASSETS = [
   './js/catalog-editor.js?v=23',
   './js/schedule-editor.js?v=15',
   './js/elimination-editor.js?v=18',
-  './js/wizard-modals.js?v=85',
+  './js/wizard-modals.js?v=86',
   './js/wizard.js?v=79',
   './js/spravka-utils.js?v=4',
   './js/spravka-wizard.js?v=14',

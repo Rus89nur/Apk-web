@@ -290,3 +290,79 @@ describe('ViolationSearch', () => {
     expect(VS.PHOTO_HINT_MIN_TOP).toBe(0.35);
   });
 });
+
+describe('Подбор при добавлении нарушения', () => {
+  const VS = loadViolationSearch();
+  const registry = JSON.parse(
+    readFileSync(join(root, 'assets/defaults/violation-registry.json'), 'utf8')
+  ).items;
+
+  it.each([
+    ['неисправная розетка', 156],
+    ['сломана розетка', 156],
+    ['не работает розетка', 156],
+    ['огнетушитель просрочен', 106],
+    ['просроченная аптечка в машине', 68],
+    ['огнетушитель без пломбы', 99],
+    ['провода скручены', 7],
+    ['курят где попало', 9],
+    ['лампа без плафона', 98],
+    ['неполный комплект пожарного щита', 109],
+    ['самодельная лестнца', 171],
+    ['скрукти', 7],
+    ['куренеи', 9],
+    ['водитель не прошел медосмотр', 85],
+    ['СИЗ глаз', 135],
+    ['не провели вводный по ПБ', 27],
+    ['рабочий без шлема', 70],
+    ['в щитовой нет огнетушителя', 44],
+  ])('ставит нужную запись первой по запросу «%s»', (query, expected) => {
+    expect(VS.suggestRegistry(registry, query).ranked[0].item.number).toBe(expected);
+  });
+
+  it('предпочитает предмет в формулировке упоминанию в тексте правила', () => {
+    const items = [
+      { title: 'Неисправная защита электроинструмента', formulaFromRules: 'Неисправная розетка' },
+      { title: 'Эксплуатация неисправной розетки' },
+    ];
+    const { ranked } = VS.suggestRegistry(items, 'неисправная розетка');
+    expect(ranked[0].item).toBe(items[1]);
+    expect(VS.suggestRegistry(items, 'электророзетка').ranked[0].item).toBe(items[1]);
+    expect(VS.suggestRegistry([{ title: 'Неисправный электроинструмент' }], 'электророзетка').ranked).toEqual([]);
+  });
+
+  it('не выдаёт варианты из-за одного отрицания, подмены короткого слова или части номера', () => {
+    const items = [{ title: 'Нет каски', number: 123 }, { title: 'Хранение масла', number: 23 }];
+    for (const query of ['нет трамвая', 'без маски', 'маска', '12']) {
+      expect(VS.suggestRegistry(items, query).ranked).toHaveLength(0);
+    }
+    expect(VS.suggestRegistry(items, '23').ranked.map((row) => row.item.number)).toEqual([23]);
+  });
+
+  it('отличает аббревиатуру ОТ от предлога', () => {
+    const items = [{ title: 'Защита от падения' }, { title: 'Обучение по охране труда' }];
+    expect(VS.suggestRegistry(items, 'ОТ').ranked.map((row) => row.item)).toEqual([items[1]]);
+    expect(VS.suggestRegistry(items, 'от').empty).toBe(true);
+    expect(VS.suggestRegistry(items, 'защита от падения').ranked[0].full).toBe(true);
+  });
+
+  it('после редактирования находит новые слова и забывает старые', () => {
+    const item = { title: 'Разбитая розетка', description: 'Кабель' };
+    expect(VS.suggestRegistry([item], 'кабель').ranked).toHaveLength(1);
+    item.title = 'Отсутствует каска';
+    item.description = '';
+    expect(VS.suggestRegistry([item], 'кабель розетка').ranked).toHaveLength(0);
+    expect(VS.suggestRegistry([item], 'каска').ranked).toHaveLength(1);
+  });
+
+  it('учитывает частоту в месте, сохраняя приоритет полного совпадения', () => {
+    const items = [{ title: 'Щит в снегу' }, { title: 'Щит без инвентаря' }];
+    const key = VS.normalize(items[1].title);
+    const score = (count) =>
+      VS.suggestRegistry(items, 'щит', { placeCounts: { [key]: count } }).ranked[0].score;
+    expect(score(10)).toBeGreaterThan(score(1));
+    expect(score(1000) - score(0)).toBeLessThanOrEqual(VS.PLACE_BONUS);
+    const result = VS.suggestRegistry(items, 'щит в снегу', { placeCounts: { [key]: 1000 } });
+    expect(result.ranked[0].item).toBe(items[0]);
+  });
+});
