@@ -1086,39 +1086,27 @@ const DocGenerator = (() => {
       .replace(/"/g, '&quot;');
   }
 
-  /**
-   * Находит строку таблицы <w:tr> содержащую маркер rowKey,
-   * дублирует её для каждого элемента массива rows и подставляет fieldMap.
-   */
-  function expandTableRows(xml, rowKey, rows, fieldMap) {
-    const keyPos = xml.indexOf(rowKey);
-    if (keyPos === -1 || !rows.length) return xml;
-
-    // Найти начало строки: последний <w:tr перед позицией маркера
-    const trOpenA = xml.lastIndexOf('<w:tr ', keyPos);
-    const trOpenB = xml.lastIndexOf('<w:tr>', keyPos);
-    const rowStart = Math.max(trOpenA, trOpenB);
-    if (rowStart === -1) return xml;
-
-    // Найти конец строки: первый </w:tr> после маркера
-    const rowEnd = xml.indexOf('</w:tr>', keyPos) + '</w:tr>'.length;
-    if (rowEnd < '</w:tr>'.length) return xml;
-
-    const templateRow = xml.slice(rowStart, rowEnd);
-
-    const expandedRows = rows.map((item) => {
-      let row = templateRow;
-      for (const [marker, valueKey] of Object.entries(fieldMap)) {
-        const raw = String(item[valueKey] ?? '');
-        const val = VIOLATION_TABLE_MULTILINE_MARKERS.has(marker)
+  // Строка может содержать несколько ключей (ObjNum и ObjTitle) или
+  // только название объекта. Каждую строку-образец размножаем один раз.
+  function expandTableRows(xml, rowKeys, rows, markers) {
+    // Более длинный ObjSubtitle2 должен совпасть раньше ObjSubtitle.
+    const markerPattern = new RegExp([...markers].sort((a, b) => b.length - a.length).join('|'), 'g');
+    return xml.replace(/<w:tr\b[^>]*>(?:(?!<w:tr\b)[\s\S])*?<\/w:tr>/g, (templateRow) => {
+      if (!rowKeys.some((key) => templateRow.includes(key))) return templateRow;
+      return rows.map((item) => templateRow.replace(markerPattern, (marker) => {
+        const raw = String(item[marker] ?? '');
+        return VIOLATION_TABLE_MULTILINE_MARKERS.has(marker)
           ? toWordMultilineTextXml(raw)
           : xmlEscape(raw);
-        row = row.split(marker).join(val);
-      }
-      return row;
-    }).join('');
+      })).join('');
+    });
+  }
 
-    return xml.slice(0, rowStart) + expandedRows + xml.slice(rowEnd);
+  function expandObjectAndWorkerTables(xml, data) {
+    xml = expandTableRows(xml, ['ObjNum', 'ObjTitle'], data.objects,
+      ['ObjNum', 'ObjTitle', 'ObjSubtitle', 'ObjSubtitle2']);
+    return expandTableRows(xml, ['OrgNum'], data.workerOrgs,
+      ['OrgNum', 'OrgName', 'OrgPbCount', 'OrgWorkersCount']);
   }
 
   const PHOTO_ROW_RE = /<w:tr[^>]*>(?:(?!<\/w:tr>)[\s\S])*?tempOne[\s\S]*?<\/w:tr>/;
@@ -1126,7 +1114,7 @@ const DocGenerator = (() => {
     /<w:r\b[^>]*>(?:(?!<\/w:r>)[\s\S])*?tempThree(?:(?!<\/w:r>)[\s\S])*?<\/w:r>/;
 
   function buildImageEmbedXml(relId, imageIndex) {
-    return `<w:r><w:drawing><wp:inline><wp:extent cx="2880000" cy="2880000"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="${imageIndex}" name="Image${imageIndex}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="image${imageIndex}.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${relId}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2880000" cy="2880000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="2880000" cy="2880000"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="${imageIndex}" name="Image${imageIndex}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="image${imageIndex}.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${relId}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2880000" cy="2880000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   }
 
   function replaceTempThreeInRow(row, imageRunsXml) {
@@ -1297,10 +1285,6 @@ const DocGenerator = (() => {
       allPhotoRows += row;
     }
 
-    if (!allPhotoRows) {
-      return { xml, photoTableEnd: photoTableEndBefore };
-    }
-
     const relsPath = 'word/_rels/document.xml.rels';
     let relsXML = zip.files[relsPath]?.asText() || '';
     const relIds = nextRelationshipIds(relsXML, pendingImages.length);
@@ -1318,11 +1302,10 @@ const DocGenerator = (() => {
       return item?.relId || '';
     });
 
-    xml = xml.replace(PHOTO_ROW_RE, allPhotoRows);
-    let photoTableEnd = findPhotoTableEndPos(xml);
-    if (photoTableEnd < 0 && photoTableEndBefore > 0) {
-      photoTableEnd = photoTableEndBefore;
-    }
+    xml = xml.replace(PHOTO_ROW_RE, () => allPhotoRows);
+    const photoTableEnd = photoTableEndBefore > 0
+      ? photoTableEndBefore + allPhotoRows.length - photoRowTemplate.length
+      : -1;
 
     if (relsXML && pendingImages.length) {
       const relsSnippets = pendingImages
@@ -1393,24 +1376,17 @@ const DocGenerator = (() => {
     let xml = zip.files['word/document.xml']?.asText() || '';
     const tplData = buildSpravkaTemplateData(spravka, catalog);
 
-    xml = expandTableRows(xml, 'ObjTitle', tplData.objects, { ObjTitle: 'ObjTitle' });
-    xml = expandTableRows(xml, 'ObjNum', tplData.objects, {
-      ObjNum: 'ObjNum',
-      ObjTitle: 'ObjTitle',
-      ObjSubtitle: 'ObjSubtitle',
-      ObjSubtitle2: 'ObjSubtitle2',
-    });
-    xml = expandTableRows(xml, 'OrgNum', tplData.workerOrgs, {
-      OrgNum: 'OrgNum',
-      OrgName: 'OrgName',
-      OrgPbCount: 'OrgPbCount',
-      OrgWorkersCount: 'OrgWorkersCount',
-    });
-    xml = expandTableRows(xml, 'PoradNum', tplData.violations, {
-      PoradNum: 'PoradNum',
-      ddescrVi: 'ddescrVi',
-      ddescpitVi: 'ddescpitVi',
-    });
+    // Памятка входит в стандартный шаблон для редактирования, но не в готовую справку.
+    if (!catalog?.[SPRAVKA_TEMPLATE_KEY] || catalog.spravkaTemplateSource === 'builtin') {
+      const guide = xml.indexOf('ПАМЯТКА ПО МАРКЕРАМ ШАБЛОНА СПРАВКИ');
+      const pageBreak = xml.lastIndexOf('<w:p><w:r><w:br w:type="page"/></w:r></w:p>', guide);
+      const section = xml.indexOf('<w:sectPr', guide);
+      if (guide >= 0 && pageBreak >= 0 && section > guide) {
+        xml = xml.slice(0, pageBreak) + xml.slice(section);
+      }
+    }
+    xml = expandObjectAndWorkerTables(xml, tplData);
+    xml = expandTableRows(xml, ['PoradNum'], tplData.violations, ['PoradNum', 'ddescrVi', 'ddescpitVi']);
     xml = replaceScalarMarkers(xml, tplData, [
       'DateReview', 'NameObject', 'ObjectsTitles', 'SubcontractorsList',
       'RemarksRMM', 'Conclusion', 'OrgPbTotal', 'OrgWorkersTotal',
@@ -1465,31 +1441,11 @@ const DocGenerator = (() => {
     } else {
       // Шаблон использует plain-text маркеры — прямая XML-замена
       // 1. Таблицы справки: объекты, работники
-      xml = expandTableRows(xml, 'ObjTitle', tplData.objects, {
-        ObjTitle: 'ObjTitle',
-      });
-      xml = expandTableRows(xml, 'ObjNum', tplData.objects, {
-        ObjNum: 'ObjNum',
-        ObjTitle: 'ObjTitle',
-        ObjSubtitle: 'ObjSubtitle',
-        ObjSubtitle2: 'ObjSubtitle2',
-      });
-      xml = expandTableRows(xml, 'OrgNum', tplData.workerOrgs, {
-        OrgNum: 'OrgNum',
-        OrgName: 'OrgName',
-        OrgPbCount: 'OrgPbCount',
-        OrgWorkersCount: 'OrgWorkersCount',
-      });
+      xml = expandObjectAndWorkerTables(xml, tplData);
 
-      // 2. Строки таблицы нарушений
-      xml = expandTableRows(xml, 'PoradNum', tplData.violations, {
-        PoradNum:         'PoradNum',
-        TitleViolatation: 'TitleViolatation',
-        ddescrVi:         'ddescrVi',
-        ddescpitVi:       'ddescpitVi',   // FIX 4: алиас на опечатку в шаблоне
-        urlDoc:           'urlDoc',
-        formula:          'formula',
-      });
+      // 2. Строки таблицы нарушений (ddescpitVi — вариант из старых шаблонов).
+      xml = expandTableRows(xml, ['PoradNum'], tplData.violations,
+        ['PoradNum', 'TitleViolatation', 'ddescrVi', 'ddescpitVi', 'urlDoc', 'formula']);
 
       // 3. Фототаблица (tempOne / tempTwo / tempThree)
       const photoResult = await processPhotoTable(xml, zip, akt.violations || [], templateBytes);
@@ -1579,7 +1535,11 @@ const DocGenerator = (() => {
   }
 
   function builderTableRow(cells) {
-    return cells.map((runs) => ({ runs: Array.isArray(runs) ? runs : [builderTextRun(String(runs ?? ''))] }));
+    return cells.map((cell) => {
+      if (Array.isArray(cell)) return { runs: cell };
+      if (cell?.kind === 'text' || cell?.kind === 'marker') return { runs: [cell] };
+      return { runs: [builderTextRun(cell)] };
+    });
   }
 
   function builderTable(rows) {

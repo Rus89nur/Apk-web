@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import vm from 'node:vm';
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -175,89 +175,89 @@ describe('AktUtils', () => {
     expect(AktUtils.getEliminationDeadline(akt)).toBe('2026-07-01T00:00:00.000Z');
   });
 
-  it('getViolationEliminationDeadline prefers akt date over stale record', () => {
-    const akt = {
-      violations: [{ id: 'v1', title: 'Test' }],
-      actustranenDate: '2026-12-31T00:00:00.000Z',
-      date: '2026-06-01T00:00:00.000Z',
-    };
-    const el = {
-      isEliminated: false,
-      originalEliminationDate: '2026-06-01T00:00:00.000Z',
-      deadlineHistory: [],
-    };
-    expect(AktUtils.getViolationEliminationDeadline(el, akt)).toBe('2026-12-31T00:00:00.000Z');
-    expect(AktUtils.isViolationEliminationOverdue(el, akt)).toBe(false);
-  });
+  describe('Сроки устранения', () => {
+    let AktUtils;
+    beforeEach(() => {
+      // VM получает Date при загрузке скрипта. Задаём местное время до её создания.
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 6, 15, 12) });
+      AktUtils = loadScripts().AktUtils;
+    });
+    afterEach(() => vi.useRealTimers());
 
-  it('getViolationEliminationDeadline prefers later akt date over stale extension history', () => {
-    const akt = {
-      violations: [{ id: 'v1', title: 'Test' }],
-      actustranenDate: '2026-12-31T00:00:00.000Z',
-      date: '2026-06-01T00:00:00.000Z',
-    };
-    const el = {
-      isEliminated: false,
-      originalEliminationDate: '2026-06-01T00:00:00.000Z',
-      deadlineHistory: [
-        {
-          deadlineDate: '2026-06-15T00:00:00.000Z',
-          changeDate: '2026-06-16T00:00:00.000Z',
-          isOriginal: false,
-        },
-      ],
-    };
-    expect(AktUtils.getViolationEliminationDeadline(el, akt)).toBe('2026-12-31T00:00:00.000Z');
-    expect(AktUtils.isViolationEliminationOverdue(el, akt)).toBe(false);
-  });
-
-  it('isDeadlineExpired is false on deadline day and true after', () => {
-    const july = '2026-07-15T00:00:00.000Z';
-    const june = '2026-06-15T00:00:00.000Z';
-    const realDate = Date;
-    try {
-      global.Date = class extends realDate {
-        constructor(...args) {
-          if (args.length === 0) return new realDate('2026-07-15T12:00:00');
-          return new realDate(...args);
-        }
-        static now() {
-          return new realDate('2026-07-15T12:00:00').getTime();
-        }
+    it('getViolationEliminationDeadline prefers akt date over stale record', () => {
+      const akt = {
+        violations: [{ id: 'v1', title: 'Test' }],
+        actustranenDate: '2026-12-31T00:00:00.000Z',
+        date: '2026-06-01T00:00:00.000Z',
       };
-      expect(AktUtils.isDeadlineExpired(july)).toBe(false);
-      expect(AktUtils.isDeadlineExpired(june)).toBe(true);
-    } finally {
-      global.Date = realDate;
-    }
-  });
+      const el = {
+        isEliminated: false,
+        originalEliminationDate: '2026-06-01T00:00:00.000Z',
+        deadlineHistory: [],
+      };
+      expect(AktUtils.getViolationEliminationDeadline(el, akt)).toBe('2026-12-31T00:00:00.000Z');
+      expect(AktUtils.isViolationEliminationOverdue(el, akt)).toBe(false);
+    });
 
-  it('syncViolationEliminationsForAkt updates stale record when akt deadline moved forward', () => {
-    const akt = {
-      id: 'akt-6',
-      number: '6',
-      violations: [{ id: 'v1', title: 'Test' }],
-      actustranenDate: '2026-07-31T00:00:00.000Z',
-      date: '2026-06-01T00:00:00.000Z',
-    };
-    const catalog = {
-      violationEliminations: [
-        {
-          id: 'e1',
-          aktId: 'akt-6',
-          violationId: 'v1',
-          isEliminated: false,
-          originalEliminationDate: '2026-06-01T00:00:00.000Z',
-          newEliminationDate: '2026-06-15T00:00:00.000Z',
-          deadlineHistory: [],
-        },
-      ],
-    };
-    const changed = AktUtils.syncViolationEliminationsForAkt(catalog, akt);
-    expect(changed).toBe(true);
-    expect(catalog.violationEliminations[0].originalEliminationDate).toBe('2026-07-31T00:00:00.000Z');
-    expect(catalog.violationEliminations[0].newEliminationDate).toBeNull();
-    expect(AktUtils.isViolationEliminationOverdue(catalog.violationEliminations[0], akt)).toBe(false);
+    it('getViolationEliminationDeadline prefers later akt date over stale extension history', () => {
+      const akt = {
+        violations: [{ id: 'v1', title: 'Test' }],
+        actustranenDate: '2026-12-31T00:00:00.000Z',
+        date: '2026-06-01T00:00:00.000Z',
+      };
+      const el = {
+        isEliminated: false,
+        originalEliminationDate: '2026-06-01T00:00:00.000Z',
+        deadlineHistory: [
+          {
+            deadlineDate: '2026-06-15T00:00:00.000Z',
+            changeDate: '2026-06-16T00:00:00.000Z',
+            isOriginal: false,
+          },
+        ],
+      };
+      expect(AktUtils.getViolationEliminationDeadline(el, akt)).toBe('2026-12-31T00:00:00.000Z');
+      expect(AktUtils.isViolationEliminationOverdue(el, akt)).toBe(false);
+    });
+
+    it('isDeadlineExpired is false on deadline day and true after', () => {
+      const deadline = '2026-07-15T00:00:00.000Z';
+      vi.setSystemTime(new Date(2026, 6, 15, 23, 59, 59, 999));
+      expect(AktUtils.isDeadlineExpired(deadline)).toBe(false);
+      vi.setSystemTime(new Date(2026, 6, 16, 0, 0, 0));
+      expect(AktUtils.isDeadlineExpired(deadline)).toBe(true);
+    });
+
+    it('syncViolationEliminationsForAkt updates stale record when akt deadline moved forward', () => {
+      const akt = {
+        id: 'akt-6',
+        number: '6',
+        violations: [{ id: 'v1', title: 'Test' }],
+        actustranenDate: '2026-07-31T00:00:00.000Z',
+        date: '2026-06-01T00:00:00.000Z',
+      };
+      const catalog = {
+        violationEliminations: [
+          {
+            id: 'e1',
+            aktId: 'akt-6',
+            violationId: 'v1',
+            isEliminated: false,
+            originalEliminationDate: '2026-06-01T00:00:00.000Z',
+            newEliminationDate: '2026-06-15T00:00:00.000Z',
+            deadlineHistory: [],
+          },
+        ],
+      };
+      expect(AktUtils.isViolationEliminationOverdue(catalog.violationEliminations[0], akt)).toBe(false);
+      const changed = AktUtils.syncViolationEliminationsForAkt(catalog, akt);
+      expect(changed).toBe(true);
+      expect(catalog.violationEliminations[0].originalEliminationDate).toBe('2026-07-31T00:00:00.000Z');
+      expect(catalog.violationEliminations[0].newEliminationDate).toBeNull();
+      expect(AktUtils.isViolationEliminationOverdue(catalog.violationEliminations[0], akt)).toBe(false);
+      vi.setSystemTime(new Date(2026, 7, 1));
+      expect(AktUtils.isViolationEliminationOverdue(catalog.violationEliminations[0], akt)).toBe(true);
+    });
   });
 
   it('getViolationEliminationDeadline keeps later per-violation extension', () => {
