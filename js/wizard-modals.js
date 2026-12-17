@@ -4,7 +4,7 @@
 const WizardModals = (() => {
   const SAVE_TIMEOUT_MS = 60000;
   /** Подсказки по фото: DeepSeek (online) → локальный ML → ручной ввод. */
-  const VIOLATION_REGISTRY_PHOTO_HINTS = true;
+  const VIOLATION_REGISTRY_PHOTO_HINTS = false;
 
   const MV_PLACEHOLDER_NEW = {
     title: 'Здесь — формулировка из базы',
