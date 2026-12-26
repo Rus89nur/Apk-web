@@ -7,6 +7,11 @@ const YandexBackup = (() => {
   let expiresAt = 0;
   let connectedId = '';
 
+  function normalizeClientId(value) {
+    const id = value.trim();
+    return /^[a-f0-9]{32}$/i.test(id) ? id.toLowerCase() : id;
+  }
+
   function authorize(clientId) {
     if (connectedId === clientId && token && Date.now() < expiresAt) return Promise.resolve();
     const state = crypto.randomUUID();
@@ -101,14 +106,15 @@ const YandexBackup = (() => {
     const buttons = document.querySelectorAll('[data-disk-action]');
     const disconnect = document.getElementById('diskDisconnect');
     document.getElementById('diskRedirect').textContent = redirect;
-    try { input.value = localStorage.getItem(clientKey) || ''; } catch {}
+    try { input.value = normalizeClientId(localStorage.getItem(clientKey) || ''); } catch {}
     disconnect.onclick = () => {
       token = connectedId = input.value = '';
       try { localStorage.removeItem(clientKey); } catch {}
       status.textContent = 'Подключение сброшено на этом устройстве.';
     };
     async function run(action) {
-      const id = input.value.trim();
+      const id = normalizeClientId(input.value);
+      input.value = id;
       if (!/^[a-zA-Z0-9_-]{16,64}$/.test(id)) {
         settings.open = true;
         status.textContent = 'Для первого подключения укажите ClientID приложения Яндекса.';

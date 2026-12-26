@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gazprom-web-v406';
+const CACHE_NAME = 'gazprom-web-v407';
 const IS_LOCALHOST = self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
 const STATIC_ASSETS = [
   './',
@@ -42,7 +42,7 @@ const STATIC_ASSETS = [
   './js/short-akt-form.js?v=10',
   './js/report-exporter.js?v=2',
   './js/reports-dashboard.js?v=24',
-  './js/yandex-backup.js?v=1',
+  './js/yandex-backup.js?v=2',
   './js/app.js?v=174',
   './assets/sample-demo.gazprombackup',
   './assets/defaults/manifest.json',

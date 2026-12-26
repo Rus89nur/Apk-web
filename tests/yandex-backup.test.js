@@ -43,3 +43,16 @@ it('does not send the backup to an unrelated host', async () => {
   await expect(disk(fetch).api.upload()).rejects.toThrow('адрес передачи');
   expect(fetch).toHaveBeenCalledTimes(2);
 });
+
+it('keeps pasted ClientID lowercase and repairs previously capitalized IDs', () => {
+  const html = readFileSync('index.html', 'utf8');
+  expect(html).toMatch(/<input id="diskClientId"[^>]*data-no-capitalize/);
+  const src = readFileSync('js/yandex-backup.js', 'utf8');
+  const normalize = vm.runInNewContext(src.replace('return { bind };', 'return normalizeClientId;') + '\nYandexBackup', {
+    URL, location: { href: 'https://local.test/' },
+  });
+  const id = 'b123456789abcdef0123456789abcdef';
+  expect(normalize(id)).toBe(id);
+  expect(normalize(' B' + id.slice(1) + ' ')).toBe(id);
+  expect(normalize('OtherCaseSensitiveId')).toBe('OtherCaseSensitiveId');
+});
