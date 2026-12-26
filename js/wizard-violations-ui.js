@@ -100,13 +100,13 @@ const WizardViolationsUI = (() => {
       const actionsHtml = locked
         ? ''
         : `<div class="viol-card-actions">
+          ${isAct ? `<button type="button" class="btn-ghost btn-sm viol-attention" title="Требуется внимание" aria-label="Требуется внимание" aria-pressed="${marked}">⚠︎</button>` : ''}
           <button type="button" class="btn-ghost btn-sm ${editClass}" data-vid="${v.id}" title="Редактировать">✏️</button>
           <button type="button" class="btn-ghost btn-sm modal-btn-danger ${delClass}" data-vid="${v.id}" title="Удалить">🗑</button>
         </div>`;
       return `<div class="viol-card${marked ? ' viol-card--attention' : ''}${locked ? ' viol-card--locked' : ''}" data-violation-id="${v.id}" role="button" tabindex="0" title="${locked ? 'Просмотр — акт готов' : 'Открыть карточку нарушения'}" draggable="${locked ? 'false' : 'true'}">
         <div class="viol-card-num">${displayNum}</div>
         <div class="viol-card-body">
-          ${isAct && !locked ? `<button type="button" class="viol-attention" aria-pressed="${marked}">Требуется внимание</button>` : ''}
           <div class="viol-card-title">${AktUtils.escapeHtml(displayTitle)}</div>
           ${refLine}
           <div class="viol-card-meta">
