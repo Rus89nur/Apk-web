@@ -66,6 +66,8 @@ const WizardViolationsUI = (() => {
 
     function renderViolCardHtml(v, displayNum) {
       const locked = wizardLocked();
+      const isAct = docLabel === 'акта';
+      const marked = isAct && !!v.requiresAttention;
       const fmt = resolveViolationFormat();
       const normalizedFmt = fmt && typeof SpravkaUtils?.normalizeViolationFormat === 'function'
         ? SpravkaUtils.normalizeViolationFormat(fmt)
@@ -101,9 +103,10 @@ const WizardViolationsUI = (() => {
           <button type="button" class="btn-ghost btn-sm ${editClass}" data-vid="${v.id}" title="Редактировать">✏️</button>
           <button type="button" class="btn-ghost btn-sm modal-btn-danger ${delClass}" data-vid="${v.id}" title="Удалить">🗑</button>
         </div>`;
-      return `<div class="viol-card${locked ? ' viol-card--locked' : ''}" data-violation-id="${v.id}" role="button" tabindex="0" title="${locked ? 'Просмотр — акт готов' : 'Открыть карточку нарушения'}" draggable="${locked ? 'false' : 'true'}">
+      return `<div class="viol-card${marked ? ' viol-card--attention' : ''}${locked ? ' viol-card--locked' : ''}" data-violation-id="${v.id}" role="button" tabindex="0" title="${locked ? 'Просмотр — акт готов' : 'Открыть карточку нарушения'}" draggable="${locked ? 'false' : 'true'}">
         <div class="viol-card-num">${displayNum}</div>
         <div class="viol-card-body">
+          ${isAct && !locked ? `<button type="button" class="viol-attention" aria-pressed="${marked}">Требуется внимание</button>` : ''}
           <div class="viol-card-title">${AktUtils.escapeHtml(displayTitle)}</div>
           ${refLine}
           <div class="viol-card-meta">
@@ -308,6 +311,16 @@ const WizardViolationsUI = (() => {
       bindViolationDragDrop();
 
       panelsHost()?.querySelectorAll('.viol-card[data-violation-id]').forEach((card) => {
+        card.querySelector('.viol-attention')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (wizardLocked()) return;
+          const violation = getDraft()?.violations.find(v => String(v.id) === card.dataset.violationId);
+          if (!violation) return;
+          violation.requiresAttention = !violation.requiresAttention;
+          card.classList.toggle('viol-card--attention', violation.requiresAttention);
+          e.currentTarget.setAttribute('aria-pressed', String(violation.requiresAttention));
+          scheduleAutosave();
+        });
         const openCard = () => {
           if (wizardLocked()) {
             GazpromToast.info('Акт готов. Верните в черновик, чтобы редактировать нарушения.');
@@ -322,6 +335,7 @@ const WizardViolationsUI = (() => {
           openCard();
         });
         card.addEventListener('keydown', (e) => {
+          if (e.target !== card) return;
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             openCard();

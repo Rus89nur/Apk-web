@@ -3420,6 +3420,22 @@
       max-width: 100%;
       min-width: 0;
     }
+    .viol-card.viol-card--attention {
+      background: color-mix(in srgb, #ff3030 10%, var(--surface));
+      border-color: #e78b8b;
+    }
+    .viol-attention {
+      float: right;
+      margin: 0 0 6px 8px;
+      padding: 5px 9px;
+      border: 1px solid #e78b8b;
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .viol-attention[aria-pressed="true"] { background: #b91c1c; color: white; }
     .viol-card:active { cursor: grabbing; }
     .viol-card .viol-card-actions { cursor: default; }
     .viol-card:hover {

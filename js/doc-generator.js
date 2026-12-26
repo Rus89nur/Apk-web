@@ -1404,6 +1404,57 @@ const DocGenerator = (() => {
     GazpromToast.success('Справка сформирована — открывается в Word');
   }
 
+  // Метка связывает текст с нарушением даже при одинаковых формулировках.
+  // После подстановки шаблона заменяем её форматированием Word.
+  function markAttentionFields(rows, violations) {
+    if (!violations?.some(v => v.requiresAttention)) return null;
+    const tag = '\uE000' + Math.random().toString(36).slice(2) + '\uE001';
+    rows.forEach((row, i) => {
+      if (!violations[i].requiresAttention) return;
+      for (const key of Object.keys(row)) {
+        if (row[key]) row[key] = String(row[key]).replace(/[^\r\n]+/g, line => tag + line + tag);
+      }
+    });
+    return tag;
+  }
+
+  function colorAttentionRuns(xml, tag) {
+    if (!tag) return xml;
+    const red = '<w:color w:val="FF0000"/>';
+    return xml.replace(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g, run => {
+      if (!run.includes(tag)) return run;
+      const start = run.match(/^<w:r\b[^>]*>/)[0];
+      const props = run.match(/<w:rPr\b[^>]*\/>|<w:rPr\b[^>]*>[\s\S]*?<\/w:rPr>/)?.[0] || '';
+      const colored = props.includes('</w:rPr>')
+        ? props.replace(/<w:color\b[^>]*\/>/g, '').replace('</w:rPr>', red + '</w:rPr>')
+        : '<w:rPr>' + red + '</w:rPr>';
+      // В одном фрагменте Word могут соседствовать несколько нарушений.
+      const content = run.slice(start.length, -6).replace(props, '');
+      const pieces = [];
+      let plain = '';
+      for (const part of content.split(/(<w:t\b[^>]*>[\s\S]*?<\/w:t>)/g)) {
+        if (!part.includes(tag)) {
+          plain += part;
+          continue;
+        }
+        const text = part.slice(part.indexOf('>') + 1, -6);
+        text.split(tag).forEach((value, i) => {
+          if (!value) return;
+          const node = '<w:t xml:space="preserve">' + value + '</w:t>';
+          if (i % 2 === 0) {
+            plain += node;
+            return;
+          }
+          if (plain) pieces.push(start + props + plain + '</w:r>');
+          plain = '';
+          pieces.push(start + colored + node + '</w:r>');
+        });
+      }
+      if (plain) pieces.push(start + props + plain + '</w:r>');
+      return pieces.join('');
+    });
+  }
+
   async function generateFromAkt(akt, catalogOverride) {
     await ensureLibs();
 
@@ -1419,6 +1470,7 @@ const DocGenerator = (() => {
 
     const catalog = catalogOverride || (await GazpromStore.get());
     const tplData = buildTemplateData(akt, catalog);
+    const attentionTag = markAttentionFields(tplData.violations, akt.violations);
     let blob;
 
     if (hasCurlyTokens) {
@@ -1432,6 +1484,7 @@ const DocGenerator = (() => {
       let xmlOut = outZip.files['word/document.xml']?.asText() || '';
       const photoResult = await processPhotoTable(xmlOut, outZip, akt.violations || [], templateBytes);
       xmlOut = applySignatureTables(photoResult.xml, tplData, photoResult.photoTableEnd);
+      xmlOut = colorAttentionRuns(xmlOut, attentionTag);
       assertValidDocumentXml(xmlOut);
       outZip.file('word/document.xml', xmlOut);
       blob = outZip.generate({
@@ -1465,6 +1518,7 @@ const DocGenerator = (() => {
         'ddescrVi', 'ddescpitVi',  // FIX 4: чистим если остались вне таблицы
       ]);
 
+      xml = colorAttentionRuns(xml, attentionTag);
       assertValidDocumentXml(xml);
       zip.file('word/document.xml', xml);
       blob = zip.generate({

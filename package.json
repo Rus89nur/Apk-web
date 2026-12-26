@@ -12,6 +12,7 @@
     "autostart:uninstall": "bash ./scripts/uninstall_autostart.sh"
   },
   "devDependencies": {
+    "@xmldom/xmldom": "^0.9.12",
     "pizzip": "^3.2.0",
     "vitest": "^2.1.0"
   }

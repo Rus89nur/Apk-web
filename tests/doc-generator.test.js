@@ -1,3 +1,4 @@
+import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -99,7 +100,7 @@ function loadDocGeneratorWithDom({ shareFiles = false, shareAbort = false } = {}
       '\nif (typeof DocGenerator !== "undefined") this.DocGenerator = DocGenerator;\n',
     ctx
   );
-  return { DocGenerator: ctx.DocGenerator, downloads, openCalls, shareCalls };
+  return { ctx, DocGenerator: ctx.DocGenerator, downloads, openCalls, shareCalls };
 }
 
 describe('DocGenerator.buildTemplateData', () => {
@@ -265,4 +266,25 @@ describe('DocGenerator registry analytics docx', () => {
     expect(downloads).toHaveLength(0);
     expect(openCalls).toHaveLength(0);
   });
+});
+
+it.each(['plain', 'curly'])('colors only the flagged violation in a %s Word template', async format => {
+  const { ctx, DocGenerator, downloads } = loadDocGeneratorWithDom();
+  Object.assign(ctx.window, { DOMParser, XMLSerializer });
+  Object.assign(ctx, { atob, GazpromToast: { success() {} }, TextEncoder, TextDecoder });
+  vm.runInContext(readFileSync(join(root, 'js/akt-utils.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(root, 'assets/vendor/docxtemplater.js'), 'utf8'), ctx);
+  const zip = new PizZip(readFileSync(join(root, 'assets/defaults/akt-template.docx')));
+  const path = 'word/document.xml';
+  if (format === 'curly') {
+    zip.file(path, zip.file(path).asText().replace('ddescpitVi', '{#violations}{title}{/violations}'));
+  }
+  const title = 'Проверка & тест';
+  await DocGenerator.generateFromAkt({
+    date: '2026-01-01', number: 1, violations: [{ title }, { title, requiresAttention: true }],
+  }, { [DocGenerator.TEMPLATE_KEY]: zip.generate({ type: 'base64' }) });
+  const result = new PizZip(await downloads[0].blob.arrayBuffer()).file(path).asText();
+  const runs = result.match(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g).filter(run => run.includes('Проверка &amp; тест'));
+  expect(runs.map(run => run.includes('FF0000'))).toEqual([false, true]);
+  expect(result).not.toContain('\uE000');
 });
