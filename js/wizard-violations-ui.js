@@ -308,6 +308,19 @@ const WizardViolationsUI = (() => {
     }
 
     function editAttention(violation, card, button) {
+      function applyAttention(marked, comment) {
+        violation.requiresAttention = marked;
+        violation.attentionComment = comment;
+        card.classList.toggle('viol-card--attention', marked);
+        button.setAttribute('aria-pressed', String(marked));
+        scheduleAutosave();
+      }
+
+      if (violation.requiresAttention) {
+        applyAttention(false, '');
+        return;
+      }
+
       const dialog = document.createElement('dialog');
       dialog.className = 'attention-dialog';
       dialog.setAttribute('aria-labelledby', 'attentionTitle');
@@ -317,7 +330,6 @@ const WizardViolationsUI = (() => {
           <textarea rows="4" autofocus placeholder="Оставьте поле пустым для выделения без примечания"></textarea>
         </label>
         <div>
-          ${violation.requiresAttention ? '<button class="btn-ghost modal-btn-danger" value="remove">Снять отметку</button>' : ''}
           <button class="btn-ghost" value="cancel">Отмена</button>
           <button class="btn-primary" value="save">Сохранить</button>
         </div>
@@ -326,14 +338,9 @@ const WizardViolationsUI = (() => {
       field.value = violation.attentionComment || '';
       dialog.addEventListener('close', () => {
         dialog.remove();
-        if (!['save', 'remove'].includes(dialog.returnValue) || wizardLocked()) return;
+        if (dialog.returnValue !== 'save' || wizardLocked()) return;
         if (!getDraft()?.violations.includes(violation)) return;
-        const marked = dialog.returnValue === 'save';
-        violation.requiresAttention = marked;
-        violation.attentionComment = marked ? field.value.trim() : '';
-        card.classList.toggle('viol-card--attention', marked);
-        button.setAttribute('aria-pressed', String(marked));
-        scheduleAutosave();
+        applyAttention(true, field.value.trim());
       }, { once: true });
       document.body.appendChild(dialog);
       dialog.showModal();
