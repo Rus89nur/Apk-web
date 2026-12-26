@@ -1412,7 +1412,11 @@ const DocGenerator = (() => {
     rows.forEach((row, i) => {
       if (!violations[i].requiresAttention) return;
       for (const key of Object.keys(row)) {
-        if (row[key]) row[key] = String(row[key]).replace(/[^\r\n]+/g, line => tag + i + ':' + key + ':' + line + tag);
+        if (!row[key]) continue;
+        // Имена полей шаблона удаляются при очистке XML. В метке храним только тип текста.
+        const kind = ['ddescrVi', 'ddescpitVi', 'title'].includes(key) ? 'title' : 'field';
+        const prefix = tag + i + ':' + kind + ':';
+        row[key] = String(row[key]).replace(/[^\r\n]+/g, line => prefix + line + tag);
       }
     });
     return tag;
@@ -1454,7 +1458,7 @@ const DocGenerator = (() => {
       if (!v.requiresAttention || !text) return;
       // Предпочитаем формулировку, а если её нет в шаблоне — первое поле строки.
       const prefix = tag + i + ':';
-      const key = ['ddescrVi', 'ddescpitVi', 'title'].find(k => xml.includes(prefix + k + ':'));
+      const key = xml.includes(prefix + 'title:') ? 'title' : null;
       pending.set(i, { text, key });
     });
     if (pending.size) {

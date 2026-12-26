@@ -282,10 +282,23 @@ it.each([['plain', ''], ['curly', ''], ['plain', 'А & <Б>\nВ'], ['curly', 'А
   }
   const title = 'Проверка & тест';
   await DocGenerator.generateFromAkt({
-    date: '2026-01-01', number: 1, violations: [{ title }, { title, requiresAttention: true, attentionComment }],
+    date: '2026-01-01', number: 1, violations: [
+      ...Array.from({ length: 11 }, () => ({ title: 'Другая строка' })),
+      { title },
+      { title: '12 кВ: проверка', requiresAttention: true },
+      { title, requiresAttention: true, attentionComment },
+    ],
   }, { [DocGenerator.TEMPLATE_KEY]: zip.generate({ type: 'base64' }) });
   const output = new PizZip(await downloads[0].blob.arrayBuffer());
   const result = output.file(path).asText();
+  const doc = new DOMParser().parseFromString(result, 'application/xml');
+  const texts = Array.from(doc.getElementsByTagName('w:t'), el => el.textContent);
+  expect(texts.filter(t => t.includes('12 кВ'))).toEqual(['12 кВ: проверка']);
+  expect(texts.filter(t => t.includes(title)).at(-1)).toBe(title);
+  if (format === 'plain') {
+    expect(texts).toContain('13');
+    expect(texts).toContain('14');
+  }
   const comments = output.file('word/comments.xml');
   if (attentionComment) {
     expect(comments.asText()).toContain('А &amp; &lt;Б&gt;</w:t><w:br/><w:t>В');
@@ -293,7 +306,7 @@ it.each([['plain', ''], ['curly', ''], ['plain', 'А & <Б>\nВ'], ['curly', 'А
     expect(output.file('word/_rels/document.xml.rels').asText()).toContain('Target="comments.xml"');
     expect(result.match(/<w:commentReference /g)).toHaveLength(1);
     expect(result.indexOf('<w:commentRangeStart')).toBeGreaterThan(result.indexOf('Проверка &amp; тест'));
-    expect(result.indexOf('<w:commentRangeStart')).toBeLessThan(result.lastIndexOf('Проверка &amp; тест'));
+    expect(result.split('<w:commentRangeStart')[1].split('<w:commentRangeEnd')[0]).toContain('Проверка &amp; тест');
   } else {
     expect(comments).toBeNull();
     expect(result).not.toContain('commentReference');
