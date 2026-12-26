@@ -10653,3 +10653,29 @@
         max(12px, var(--overlay-safe-bottom))
         max(12px, var(--overlay-safe-left));
     }
+.attention-dialog {
+  box-sizing: border-box;
+  width: min(440px, 94vw);
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  margin: auto;
+}
+.attention-dialog::backdrop { background: rgb(0 0 0 / 40%); }
+.attention-dialog h3 { margin: 0 0 14px; }
+.attention-dialog textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0 16px;
+  padding: 10px;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  resize: vertical;
+}
+.attention-dialog form > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

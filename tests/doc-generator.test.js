@@ -268,7 +268,8 @@ describe('DocGenerator registry analytics docx', () => {
   });
 });
 
-it.each(['plain', 'curly'])('colors only the flagged violation in a %s Word template', async format => {
+it.each([['plain', ''], ['curly', ''], ['plain', 'А & <Б>\nВ'], ['curly', 'А & <Б>\nВ']])(
+  'colors only the flagged violation in a %s Word template with optional comment %s', async (format, attentionComment) => {
   const { ctx, DocGenerator, downloads } = loadDocGeneratorWithDom();
   Object.assign(ctx.window, { DOMParser, XMLSerializer });
   Object.assign(ctx, { atob, GazpromToast: { success() {} }, TextEncoder, TextDecoder });
@@ -281,9 +282,22 @@ it.each(['plain', 'curly'])('colors only the flagged violation in a %s Word temp
   }
   const title = 'Проверка & тест';
   await DocGenerator.generateFromAkt({
-    date: '2026-01-01', number: 1, violations: [{ title }, { title, requiresAttention: true }],
+    date: '2026-01-01', number: 1, violations: [{ title }, { title, requiresAttention: true, attentionComment }],
   }, { [DocGenerator.TEMPLATE_KEY]: zip.generate({ type: 'base64' }) });
-  const result = new PizZip(await downloads[0].blob.arrayBuffer()).file(path).asText();
+  const output = new PizZip(await downloads[0].blob.arrayBuffer());
+  const result = output.file(path).asText();
+  const comments = output.file('word/comments.xml');
+  if (attentionComment) {
+    expect(comments.asText()).toContain('А &amp; &lt;Б&gt;</w:t><w:br/><w:t>В');
+    expect(output.file('[Content_Types].xml').asText()).toContain('/word/comments.xml');
+    expect(output.file('word/_rels/document.xml.rels').asText()).toContain('Target="comments.xml"');
+    expect(result.match(/<w:commentReference /g)).toHaveLength(1);
+    expect(result.indexOf('<w:commentRangeStart')).toBeGreaterThan(result.indexOf('Проверка &amp; тест'));
+    expect(result.indexOf('<w:commentRangeStart')).toBeLessThan(result.lastIndexOf('Проверка &amp; тест'));
+  } else {
+    expect(comments).toBeNull();
+    expect(result).not.toContain('commentReference');
+  }
   const runs = result.match(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g).filter(run => run.includes('Проверка &amp; тест'));
   expect(runs.map(run => run.includes('FF0000'))).toEqual([false, true]);
   expect(result).not.toContain('\uE000');

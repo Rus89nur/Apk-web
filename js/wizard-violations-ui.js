@@ -307,6 +307,38 @@ const WizardViolationsUI = (() => {
       });
     }
 
+    function editAttention(violation, card, button) {
+      const dialog = document.createElement('dialog');
+      dialog.className = 'attention-dialog';
+      dialog.setAttribute('aria-labelledby', 'attentionTitle');
+      dialog.innerHTML = `<form method="dialog">
+        <h3 id="attentionTitle">Требуется внимание</h3>
+        <label>Примечание для Word (необязательно)
+          <textarea rows="4" autofocus placeholder="Оставьте поле пустым для выделения без примечания"></textarea>
+        </label>
+        <div>
+          ${violation.requiresAttention ? '<button class="btn-ghost modal-btn-danger" value="remove">Снять отметку</button>' : ''}
+          <button class="btn-ghost" value="cancel">Отмена</button>
+          <button class="btn-primary" value="save">Сохранить</button>
+        </div>
+      </form>`;
+      const field = dialog.querySelector('textarea');
+      field.value = violation.attentionComment || '';
+      dialog.addEventListener('close', () => {
+        dialog.remove();
+        if (!['save', 'remove'].includes(dialog.returnValue) || wizardLocked()) return;
+        if (!getDraft()?.violations.includes(violation)) return;
+        const marked = dialog.returnValue === 'save';
+        violation.requiresAttention = marked;
+        violation.attentionComment = marked ? field.value.trim() : '';
+        card.classList.toggle('viol-card--attention', marked);
+        button.setAttribute('aria-pressed', String(marked));
+        scheduleAutosave();
+      }, { once: true });
+      document.body.appendChild(dialog);
+      dialog.showModal();
+    }
+
     function bindViolationListEvents() {
       bindViolationDragDrop();
 
@@ -316,10 +348,7 @@ const WizardViolationsUI = (() => {
           if (wizardLocked()) return;
           const violation = getDraft()?.violations.find(v => String(v.id) === card.dataset.violationId);
           if (!violation) return;
-          violation.requiresAttention = !violation.requiresAttention;
-          card.classList.toggle('viol-card--attention', violation.requiresAttention);
-          e.currentTarget.setAttribute('aria-pressed', String(violation.requiresAttention));
-          scheduleAutosave();
+          editAttention(violation, card, e.currentTarget);
         });
         const openCard = () => {
           if (wizardLocked()) {

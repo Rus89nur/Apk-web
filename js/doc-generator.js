@@ -1412,16 +1412,58 @@ const DocGenerator = (() => {
     rows.forEach((row, i) => {
       if (!violations[i].requiresAttention) return;
       for (const key of Object.keys(row)) {
-        if (row[key]) row[key] = String(row[key]).replace(/[^\r\n]+/g, line => tag + line + tag);
+        if (row[key]) row[key] = String(row[key]).replace(/[^\r\n]+/g, line => tag + i + ':' + key + ':' + line + tag);
       }
     });
     return tag;
   }
 
-  function colorAttentionRuns(xml, tag) {
+  function addWordComments(zip, comments) {
+    const relPath = 'word/_rels/document.xml.rels';
+    const typesPath = '[Content_Types].xml';
+    const ns = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments';
+    const rels = zip.file(relPath).asText();
+    if (!rels.includes(ns)) {
+      let id = 1;
+      while (rels.includes('rId' + id + '"')) id++;
+      const rel = `<Relationship Id="rId${id}" Type="${ns}" Target="comments.xml"/>`;
+      zip.file(relPath, rels.replace('</Relationships>', rel + '</Relationships>'));
+    }
+    const types = zip.file(typesPath).asText();
+    if (!types.includes('/word/comments.xml')) {
+      const entry = '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/>';
+      zip.file(typesPath, types.replace('</Types>', entry + '</Types>'));
+    }
+    const nodes = comments.map(({ id, text }) =>
+      `<w:comment w:id="${id}" w:author="АПК"><w:p><w:r><w:t xml:space="preserve">${toWordMultilineTextXml(text)}</w:t></w:r></w:p></w:comment>`
+    ).join('');
+    const original = zip.file('word/comments.xml')?.asText() ||
+      '<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"></w:comments>';
+    zip.file('word/comments.xml', original.replace(/(<w:comments\b[^>]*)\/>/, '$1></w:comments>')
+      .replace('</w:comments>', () => nodes + '</w:comments>'));
+  }
+
+  function colorAttentionRuns(xml, tag, zip, violations) {
     if (!tag) return xml;
     const red = '<w:color w:val="FF0000"/>';
-    return xml.replace(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g, run => {
+    const pending = new Map();
+    const comments = [];
+    let nextId = 0;
+    violations.forEach((v, i) => {
+      const text = v.attentionComment?.trim();
+      if (!v.requiresAttention || !text) return;
+      // Предпочитаем формулировку, а если её нет в шаблоне — первое поле строки.
+      const prefix = tag + i + ':';
+      const key = ['ddescrVi', 'ddescpitVi', 'title'].find(k => xml.includes(prefix + k + ':'));
+      pending.set(i, { text, key });
+    });
+    if (pending.size) {
+      const existing = zip.file('word/comments.xml')?.asText() || '';
+      for (const match of existing.matchAll(/w:id=["'](\d+)["']/g)) {
+        nextId = Math.max(nextId, Number(match[1]) + 1);
+      }
+    }
+    const result = xml.replace(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g, run => {
       if (!run.includes(tag)) return run;
       const start = run.match(/^<w:r\b[^>]*>/)[0];
       const props = run.match(/<w:rPr\b[^>]*\/>|<w:rPr\b[^>]*>[\s\S]*?<\/w:rPr>/)?.[0] || '';
@@ -1440,19 +1482,32 @@ const DocGenerator = (() => {
         const text = part.slice(part.indexOf('>') + 1, -6);
         text.split(tag).forEach((value, i) => {
           if (!value) return;
-          const node = '<w:t xml:space="preserve">' + value + '</w:t>';
+          const marker = i % 2 ? value.match(/^(\d+):(\w+):/) : null;
+          const index = marker ? Number(marker[1]) : -1;
+          const node = '<w:t xml:space="preserve">' + value.slice(marker?.[0].length || 0) + '</w:t>';
           if (i % 2 === 0) {
             plain += node;
             return;
           }
           if (plain) pieces.push(start + props + plain + '</w:r>');
           plain = '';
-          pieces.push(start + colored + node + '</w:r>');
+          const runXml = start + colored + node + '</w:r>';
+          const comment = pending.get(index);
+          if (!comment || (comment.key && comment.key !== marker[2])) {
+            pieces.push(runXml);
+            return;
+          }
+          pending.delete(index);
+          const id = nextId++;
+          comments.push({ id, text: comment.text });
+          pieces.push(`<w:commentRangeStart w:id="${id}"/>${runXml}<w:commentRangeEnd w:id="${id}"/><w:r><w:commentReference w:id="${id}"/></w:r>`);
         });
       }
       if (plain) pieces.push(start + props + plain + '</w:r>');
       return pieces.join('');
     });
+    if (comments.length) addWordComments(zip, comments);
+    return result;
   }
 
   async function generateFromAkt(akt, catalogOverride) {
@@ -1484,7 +1539,7 @@ const DocGenerator = (() => {
       let xmlOut = outZip.files['word/document.xml']?.asText() || '';
       const photoResult = await processPhotoTable(xmlOut, outZip, akt.violations || [], templateBytes);
       xmlOut = applySignatureTables(photoResult.xml, tplData, photoResult.photoTableEnd);
-      xmlOut = colorAttentionRuns(xmlOut, attentionTag);
+      xmlOut = colorAttentionRuns(xmlOut, attentionTag, outZip, akt.violations);
       assertValidDocumentXml(xmlOut);
       outZip.file('word/document.xml', xmlOut);
       blob = outZip.generate({
@@ -1518,7 +1573,7 @@ const DocGenerator = (() => {
         'ddescrVi', 'ddescpitVi',  // FIX 4: чистим если остались вне таблицы
       ]);
 
-      xml = colorAttentionRuns(xml, attentionTag);
+      xml = colorAttentionRuns(xml, attentionTag, zip, akt.violations);
       assertValidDocumentXml(xml);
       zip.file('word/document.xml', xml);
       blob = zip.generate({
