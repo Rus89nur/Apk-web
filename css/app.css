@@ -2040,28 +2040,21 @@
       cursor: grabbing;
       opacity: 0.92;
     }
-    /* Уже в составе комиссии — приглушённый серый, без красной подсветки */
-    .chip-commission-member {
-      background: #d8dee6;
-      color: #3d4756;
-      border-color: #c5ccd6;
-      font-weight: 600;
+    /* Отдельная строка для каждого участника, с высотой по содержимому. */
+    #wCommissionChips {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      min-width: 0;
     }
-    .chip-commission-member:hover,
-    .chip-commission-member:active,
-    .chip-commission-member:focus-visible {
-      background: #c8d0db;
-      color: #2b3440;
-      border-color: #aeb9c8;
-      border-width: 1px;
-      border-style: solid;
-      opacity: 1;
-      transform: none;
-      outline: none;
-      box-shadow: inset 0 1px 0 rgba(15, 23, 42, 0.06);
-    }
-    .chip-removable.chip-commission-member:active {
-      opacity: 1;
+    #wCommissionChips .chip-commission-member {
+      display: block;
+      min-width: 0;
+      max-width: 100%;
+      height: auto;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 1.45;
+      border-radius: 12px;
     }
     .chip-dragging {
       opacity: 0.4;
