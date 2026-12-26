@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Подключение Яндекс Диска</title>
+<body>Вернитесь в окно программы АПК.
+<script>
+  const params = new URLSearchParams(location.hash.slice(1) || location.search);
+  history.replaceState(null, '', location.pathname);
+  const state = params.get('state');
+  if (/^[a-f0-9-]{36}$/.test(state)) {
+    const channel = new BroadcastChannel('apk-disk-' + state);
+    channel.postMessage({ token: params.get('access_token'), expires: params.get('expires_in') });
+    channel.close();
+    window.close();
+  }
+</script>
+</body>
+</html>

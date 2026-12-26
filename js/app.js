@@ -479,9 +479,9 @@ function showBackupPreview(stats, fileName, fileSize) {
   if (!box) return;
   box.hidden = false;
   box.innerHTML = `
-    <strong>Предпросмотр: ${fileName}</strong> (${GazpromBackup.formatBytes(fileSize)})
+    <strong>Предпросмотр: ${AktUtils.escapeHtml(fileName)}</strong> (${GazpromBackup.formatBytes(fileSize)})
     <ul>
-      <li>Версия: ${stats.version}</li>
+      <li>Версия: ${AktUtils.escapeHtml(String(stats.version))}</li>
       <li>Дата копии: ${GazpromBackup.formatDate(stats.timestamp)}</li>
       <li>Актов: ${stats.akts} · организаций: ${stats.organizations}</li>
       <li>Комиссия: ${stats.comission} · фото: ${stats.photos}</li>
@@ -514,10 +514,10 @@ function closeBackupModal() {
   window.GazpromMobileOverlay?.unlock?.();
 }
 
-async function handleBackupFile(file, { parsed: preParsed = null } = {}) {
+async function handleBackupFile(file, { parsed: preParsed = null, merge = document.getElementById('backupMergeCheckbox')?.checked ?? false } = {}) {
   if (!file && !preParsed) return;
 
-  const merge = document.getElementById('backupMergeCheckbox')?.checked ?? false;
+  if (backupImportInProgress) return;
   backupImportInProgress = true;
   setBackupLoading(true, 'Чтение файла…');
   setBackupMessage('');
@@ -832,6 +832,7 @@ function init() {
   document.getElementById('backupModal')?.addEventListener('click', (e) => {
     if (e.target === e.currentTarget) closeBackupModal();
   });
+  YandexBackup.bind(handleBackupFile);
   document.getElementById('backupExportBtn')?.addEventListener('click', async () => {
     try {
       await CatalogService.exportBackup();

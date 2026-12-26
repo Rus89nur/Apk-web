@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gazprom-web-v405';
+const CACHE_NAME = 'gazprom-web-v406';
 const IS_LOCALHOST = self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
 const STATIC_ASSETS = [
   './',
@@ -29,7 +29,7 @@ const STATIC_ASSETS = [
   './js/defaults-bootstrap.js?v=16',
   './js/registry-analytics.js?v=2',
   './js/violation-registry.js?v=18',
-  './js/catalog-service.js?v=4',
+  './js/catalog-service.js?v=5',
   './js/backup-import.js?v=32',
   './js/akt-search.js?v=1',
   './js/catalog-editor.js?v=23',
@@ -42,7 +42,8 @@ const STATIC_ASSETS = [
   './js/short-akt-form.js?v=10',
   './js/report-exporter.js?v=2',
   './js/reports-dashboard.js?v=24',
-  './js/app.js?v=173',
+  './js/yandex-backup.js?v=1',
+  './js/app.js?v=174',
   './assets/sample-demo.gazprombackup',
   './assets/defaults/manifest.json',
   './assets/defaults/violation-registry.json',
@@ -119,7 +120,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin || url.pathname.endsWith('/yandex-callback.html')) return;
 
   const navigate = isNavigateRequest(request);
   const swJs = isSwScript(url);

@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <script>window.GAZPROM_ASSET_V = '405';</script>
+  <script>window.GAZPROM_ASSET_V = '406';</script>
   <script>
   (function () {
     var mode = 'classic';
@@ -192,7 +192,7 @@
       </div>
       <div class="sidebar-footer" id="sidebarAppBuild" aria-label="Версия веб-приложения">
         <span class="sidebar-footer__brand">программа НЕТ</span>
-        Сборка: <span data-app-build>web-405</span> · PWA
+        Сборка: <span data-app-build>web-406</span> · PWA
       </div>
     </aside>
 
@@ -263,7 +263,7 @@
             <div class="stat-label">Черновиков</div>
           </div>
         </div>
-        <p class="app-build-id" id="appBuildId" aria-label="Версия веб-приложения">Сборка: web-405</p>
+        <p class="app-build-id" id="appBuildId" aria-label="Версия веб-приложения">Сборка: web-406</p>
       </section>
 
       <section class="screen" id="screen-wizard">
@@ -642,7 +642,7 @@
           </div>
         </div>
         <div class="card settings-app-update" id="settingsAppUpdate">
-          <p class="settings-app-update__label">Версия приложения: <strong id="settingsAppBuild">web-405</strong></p>
+          <p class="settings-app-update__label">Версия приложения: <strong id="settingsAppBuild">web-406</strong></p>
           <p class="settings-app-update__avail" id="settingsAppUpdateAvail" hidden></p>
           <p class="settings-app-update__hint">Кнопка подтягивает сборку с сайта и не откатится на более старую версию.</p>
           <button type="button" class="btn-secondary btn-sm" id="appForceRefreshBtn">Обновить приложение</button>
@@ -885,12 +885,34 @@
 
       <div class="backup-modal-section">
         <h4 class="backup-modal-section-title">Экспорт — скачать копию</h4>
-        <p class="backup-import-hint">Сохраните все текущие данные браузера в файл <strong>.json</strong>. Файл можно открыть в любом браузере, в том числе на телефоне.</p>
+        <p class="backup-import-hint">Сохраните все текущие данные браузера в файл <strong>.gazprombackup</strong>. Файл можно открыть в любом браузере, в том числе на телефоне.</p>
         <button type="button" class="btn-primary" id="backupExportBtn">💾 Скачать резервную копию</button>
       </div>
 
       <hr class="backup-modal-divider">
 
+      <div class="backup-modal-section">
+        <h4 class="backup-modal-section-title">Яндекс Диск</h4>
+        <p class="backup-import-hint">Каждая копия сохраняется отдельно в папке приложения APK-backups. При загрузке используется самая новая копия. Параметры объединения и импорта без фото — ниже.</p>
+        <div class="backup-import-actions">
+          <button type="button" class="btn-primary" data-disk-action="upload">Выгрузить на Яндекс Диск</button>
+          <button type="button" class="btn-ghost" data-disk-action="download">Загрузить с Яндекс Диска</button>
+        </div>
+        <p id="diskStatus" role="status" class="backup-import-hint"></p>
+        <details id="diskSettings">
+          <summary>Подключение Яндекс Диска</summary>
+          <ol class="backup-import-hint">
+            <li>Войдите в свой Яндекс ID и <a href="https://oauth.yandex.ru/client/new" target="_blank" rel="noopener noreferrer">создайте приложение</a> с названием «АПК». Выберите веб-сервисы.</li>
+            <li>В поле Redirect URI вставьте этот адрес<br><code id="diskRedirect" style="overflow-wrap:anywhere;user-select:all"></code></li>
+            <li>Разрешите доступ к папке приложения на Диске (cloud_api:disk.app_folder). После создания скопируйте ClientID и вставьте ниже.</li>
+            <li>Нажмите нужную кнопку выше. На всех устройствах используйте тот же ClientID и аккаунт Яндекса.</li>
+          </ol>
+          <p class="backup-import-hint">Пароль, токен и Client Secret сюда не вводите.</p>
+          <label>ClientID<input id="diskClientId" class="form-control" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
+          <button type="button" class="btn-ghost" id="diskDisconnect">Сбросить подключение</button>
+        </details>
+      </div>
+      <hr class="backup-modal-divider">
       <div class="backup-modal-section backup-import-card">
         <h4 class="backup-modal-section-title">Импорт — загрузить копию</h4>
         <p class="backup-import-hint">
@@ -979,7 +1001,7 @@
   <script src="js/defaults-bootstrap.js?v=16"></script>
   <script src="js/registry-analytics.js?v=2"></script>
   <script src="js/violation-registry.js?v=18"></script>
-  <script src="js/catalog-service.js?v=4"></script>
+  <script src="js/catalog-service.js?v=5"></script>
   <script src="js/backup-import.js?v=32"></script>
   <script src="js/spravka-utils.js?v=4"></script>
   <script src="js/akt-search.js?v=1"></script>
@@ -994,6 +1016,7 @@
   <script src="js/spravka-wizard.js?v=14"></script>
   <script src="js/short-akt-form.js?v=10"></script>
   <script src="js/appearance.js?v=272"></script>
-  <script src="js/app.js?v=173"></script>
+  <script src="js/yandex-backup.js?v=1"></script>
+  <script src="js/app.js?v=174"></script>
 </body>
 </html>

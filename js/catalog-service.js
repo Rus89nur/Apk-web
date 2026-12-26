@@ -77,7 +77,7 @@ const CatalogService = (() => {
     return p;
   }
 
-  async function exportBackup(catalog, options = {}) {
+  async function createBackup(catalog, options = {}) {
     const data = catalog ? await PhotoStore.expandCatalog(AktUtils.clone(catalog)) : await GazpromStore.getForExport();
     if (!data) throw new Error('Нет данных для экспорта');
     const templateKey =
@@ -122,6 +122,11 @@ const CatalogService = (() => {
     const date = new Date().toISOString().slice(0, 19).replace(/[:-]/g, '').replace('T', '_');
     const suffix = options.filenameSuffix ? `_${options.filenameSuffix}` : '';
     const fileName = `gazprom${suffix}_${date}.gazprombackup`;
+    return { blob, fileName };
+  }
+
+  async function exportBackup(catalog, options = {}) {
+    const { blob, fileName } = await createBackup(catalog, options);
     if (typeof GazpromFileUtils !== 'undefined') {
       GazpromFileUtils.downloadBlob(blob, fileName);
       return;
@@ -140,6 +145,7 @@ const CatalogService = (() => {
     addObject,
     addCommissionPerson,
     addPredstavitely,
+    createBackup,
     exportBackup,
     load,
     save,
