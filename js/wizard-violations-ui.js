@@ -64,6 +64,12 @@ const WizardViolationsUI = (() => {
       return typeof isWizardLocked === 'function' && isWizardLocked();
     }
 
+    function attentionHint(v) {
+      return v.requiresAttention && v.attentionComment?.trim()
+        ? v.attentionComment.trim()
+        : 'Требуется внимание';
+    }
+
     function renderViolCardHtml(v, displayNum) {
       const locked = wizardLocked();
       const isAct = docLabel === 'акта';
@@ -100,7 +106,7 @@ const WizardViolationsUI = (() => {
       const actionsHtml = locked
         ? ''
         : `<div class="viol-card-actions">
-          ${isAct ? `<button type="button" class="btn-ghost btn-sm viol-attention" title="Требуется внимание" aria-label="Требуется внимание" aria-pressed="${marked}">⚠︎</button>` : ''}
+          ${isAct ? `<button type="button" class="btn-ghost btn-sm viol-attention" title="${AktUtils.escapeHtml(attentionHint(v))}" aria-label="Требуется внимание" aria-pressed="${marked}">⚠︎</button>` : ''}
           <button type="button" class="btn-ghost btn-sm ${editClass}" data-vid="${v.id}" title="Редактировать">✏️</button>
           <button type="button" class="btn-ghost btn-sm modal-btn-danger ${delClass}" data-vid="${v.id}" title="Удалить">🗑</button>
         </div>`;
@@ -311,6 +317,7 @@ const WizardViolationsUI = (() => {
       function applyAttention(marked, comment) {
         violation.requiresAttention = marked;
         violation.attentionComment = comment;
+        button.title = attentionHint(violation);
         card.classList.toggle('viol-card--attention', marked);
         button.setAttribute('aria-pressed', String(marked));
         scheduleAutosave();

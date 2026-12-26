@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gazprom-web-v402';
+const CACHE_NAME = 'gazprom-web-v403';
 const IS_LOCALHOST = self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
 const STATIC_ASSETS = [
   './',
@@ -16,7 +16,7 @@ const STATIC_ASSETS = [
   './js/mobile-overlay.js?v=51',
   './js/violation-search.js?v=7',
   './js/photo-lightbox.js?v=1',
-  './js/wizard-violations-ui.js?v=7',
+  './js/wizard-violations-ui.js?v=8',
   './js/violation-templates.js?v=24',
   './js/violation-types.js?v=14',
   './js/violation-types-editor.js?v=13',
