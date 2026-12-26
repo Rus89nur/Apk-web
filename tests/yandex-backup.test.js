@@ -2,32 +2,43 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { expect, it, vi } from 'vitest';
 
-function disk(fetch) {
+function disk(fetch, fileName = "gazprom_web-409_20261225_120000.gazprombackup") {
   const blob = new Blob(['backup']);
-  const fileName = 'gazprom_20261225_120000.gazprombackup';
-  const ctx = { URL, URLSearchParams, File, fetch, location: { href: 'https://local.test/' },
+  const sent = vi.fn();
+  class XMLHttpRequest {
+    upload = {};
+    open(method, url) { this.url = url; }
+    send(body) {
+      sent(this.url, body);
+      this.upload.onprogress({ loaded: body.size });
+      this.status = 201;
+      this.onload();
+      this.onloadend();
+    }
+  }
+  const ctx = { XMLHttpRequest, setTimeout, clearTimeout, GazpromBackup: { formatBytes: String }, URL, URLSearchParams, File, fetch, location: { href: 'https://local.test/' },
     CatalogService: { createBackup: () => ({ blob, fileName }) } };
   const src = readFileSync('js/yandex-backup.js', 'utf8');
   const api = vm.runInNewContext(src.replace('return { bind };', 'return { upload, latest };') + '\nYandexBackup', ctx);
-  return { api, fileName, blob };
+  return { api, fileName, blob, sent };
 }
 
 it('uploads to a new file without forwarding the OAuth header', async () => {
   const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 409 }))
     .mockResolvedValueOnce(Response.json({ href: 'https://up.disk.yandex.net/upload' }))
     .mockResolvedValueOnce(new Response(null, { status: 201 }));
-  const { api, fileName, blob } = disk(fetch);
-  expect(await api.upload()).toBe(fileName);
+  const { api, fileName, blob, sent } = disk(fetch);
+  expect((await api.upload(new AbortController(), vi.fn())).fileName).toBe(fileName);
   const params = new URL(fetch.mock.calls[1][0]).searchParams;
   expect(params.get('path')).toBe('app:/APK-backups/' + fileName);
   expect(params.get('overwrite')).toBe('false');
-  expect(fetch.mock.calls[2][1].body).toBe(blob);
-  expect(fetch.mock.calls[2][1].headers).toBeUndefined();
+  expect(sent).toHaveBeenCalledWith('https://up.disk.yandex.net/upload', blob);
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
-it('selects the newest matching backup and rejects incomplete downloads', async () => {
+it.each(['gazprom_20261225_120000.gazprombackup', 'gazprom_web-409_20261225_120000.gazprombackup'])('checks downloaded size of %s', async name => {
   const fetch = vi.fn();
-  const { api, fileName } = disk(fetch);
+  const { api, fileName } = disk(fetch, name);
   fetch.mockResolvedValueOnce(Response.json({ _embedded: { total: 2, items: [
     { type: 'file', name: 'other.json' }, { type: 'file', name: fileName, size: 100 },
   ] } })).mockResolvedValueOnce(Response.json({ href: 'https://down.disk.yandex.ru/download' }))
@@ -40,7 +51,7 @@ it('selects the newest matching backup and rejects incomplete downloads', async 
 it('does not send the backup to an unrelated host', async () => {
   const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 409 }))
     .mockResolvedValueOnce(Response.json({ href: 'https://unrelated.example/upload' }));
-  await expect(disk(fetch).api.upload()).rejects.toThrow('адрес передачи');
+  await expect(disk(fetch).api.upload(new AbortController(), vi.fn())).rejects.toThrow('адрес передачи');
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
@@ -55,4 +66,20 @@ it('keeps pasted ClientID lowercase and repairs previously capitalized IDs', () 
   expect(normalize(id)).toBe(id);
   expect(normalize(' B' + id.slice(1) + ' ')).toBe(id);
   expect(normalize('OtherCaseSensitiveId')).toBe('OtherCaseSensitiveId');
+});
+
+it('stops stalled uploads and accepts cancellation', async () => {
+  vi.useFakeTimers();
+  try {
+    const { api } = disk(() => new Promise(() => {}));
+    const controller = new AbortController();
+    const first = api.upload(controller, vi.fn());
+    controller.abort(new Error('cancelled'));
+    await expect(first).rejects.toThrow('cancelled');
+    const stalled = expect(api.upload(new AbortController(), vi.fn())).rejects.toThrow('Нет прогресса');
+    await vi.advanceTimersByTimeAsync(120001);
+    await stalled;
+  } finally {
+    vi.useRealTimers();
+  }
 });

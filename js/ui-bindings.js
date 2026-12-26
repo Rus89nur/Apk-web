@@ -577,6 +577,21 @@ const GazpromUI = (() => {
         await GazpromStore.set(data);
         GazpromStore.invalidateCache();
       }
+      const header = document.getElementById('backupInfoBtn');
+      if (header) {
+        const created = GazpromBackup.backupLabel(data);
+        const imported = GazpromBackup.backupDate(data.importedAt);
+        const build = window.GAZPROM_WEB_BUILD;
+        const summary = data.importedAt
+          ? `Копия от ${created}. Загружена ${imported}. Сейчас ${build}`
+          : `Сейчас ${build}. Копии ещё не загружались`;
+        header.title = summary;
+        header.setAttribute('aria-label', summary + '. Резервное копирование');
+        document.getElementById('backupCurrent').textContent = 'Сейчас ' + build;
+        document.getElementById('backupOrigin').textContent = data.importedAt ? 'Копия от ' + created : 'Без загрузки копии';
+        document.getElementById('backupLoaded').textContent = data.importedAt ? 'Загружена ' + imported : '';
+        document.getElementById('backupSummary').textContent = summary;
+      }
       renderDataStatus(data);
       renderHome(data);
       renderHistory(data);

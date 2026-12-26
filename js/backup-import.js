@@ -66,7 +66,8 @@ const GazpromBackup = (() => {
 
     return {
       version: raw.version || '1.0',
-      timestamp: raw.timestamp || new Date().toISOString(),
+      timestamp: raw.timestamp || null,
+      appBuild: typeof raw.appBuild === 'string' && /^web-\d+$/.test(raw.appBuild) ? raw.appBuild : null,
       akts,
       comissionPeople: raw.comissionPeople || [],
       organizations: raw.organizations || [],
@@ -126,6 +127,7 @@ const GazpromBackup = (() => {
 
     return {
       version: backup.version,
+      appBuild: backup.appBuild,
       timestamp: backup.timestamp,
       akts: backup.akts.length,
       trash: backup.trash.length,
@@ -293,6 +295,7 @@ const GazpromBackup = (() => {
       merged = await offloadLargeWordTemplate(merged);
     }
 
+    merged.importedAt = new Date().toISOString();
     await GazpromStore.set(merged, { skipPhotoIngest: true, verifyWrite: true });
 
     if (typeof ViolationTypes !== 'undefined') {
@@ -472,6 +475,17 @@ const GazpromBackup = (() => {
     return `${(n / (1024 * 1024)).toFixed(1)} МБ`;
   }
 
+  function backupDate(iso) {
+    if (!iso || !Number.isFinite(Date.parse(iso))) return '—';
+    return new Date(iso).toLocaleString('ru-RU', {
+      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    });
+  }
+
+  function backupLabel(data) {
+    return [backupDate(data.timestamp), data.appBuild || 'сборка неизвестна'].join(' · ');
+  }
+
   function formatDate(iso) {
     if (!iso) return '—';
     try {
@@ -495,6 +509,8 @@ const GazpromBackup = (() => {
     parseJsonText,
     importFile,
     getStats,
+    backupDate,
+    backupLabel,
     formatBytes,
     formatDate,
     normalizeBackup,

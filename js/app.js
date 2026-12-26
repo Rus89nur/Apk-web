@@ -481,8 +481,8 @@ function showBackupPreview(stats, fileName, fileSize) {
   box.innerHTML = `
     <strong>Предпросмотр: ${AktUtils.escapeHtml(fileName)}</strong> (${GazpromBackup.formatBytes(fileSize)})
     <ul>
-      <li>Версия: ${AktUtils.escapeHtml(String(stats.version))}</li>
-      <li>Дата копии: ${GazpromBackup.formatDate(stats.timestamp)}</li>
+      <li>Формат файла: ${AktUtils.escapeHtml(String(stats.version))}</li>
+      <li>Копия от ${AktUtils.escapeHtml(GazpromBackup.backupLabel(stats))}</li>
       <li>Актов: ${stats.akts} · организаций: ${stats.organizations}</li>
       <li>Комиссия: ${stats.comission} · фото: ${stats.photos}</li>
     </ul>
@@ -832,10 +832,12 @@ function init() {
   document.getElementById('backupModal')?.addEventListener('click', (e) => {
     if (e.target === e.currentTarget) closeBackupModal();
   });
+  document.getElementById('backupInfoBtn')?.addEventListener('click', openBackupModal);
   YandexBackup.bind(handleBackupFile);
   document.getElementById('backupExportBtn')?.addEventListener('click', async () => {
     try {
-      await CatalogService.exportBackup();
+      const backup = await CatalogService.exportBackup();
+      document.getElementById('backupExportInfo').textContent = 'Копия для скачивания: ' + GazpromBackup.backupLabel(backup);
       GazpromToast.show('Резервная копия скачана', 'success');
     } catch (e) {
       GazpromToast.show('Ошибка экспорта: ' + e.message, 'error');

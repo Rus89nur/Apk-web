@@ -354,15 +354,23 @@ const PhotoStore = (() => {
     return ingestCatalogInPlace(catalog);
   }
 
-  async function expandCatalog(catalog) {
+  async function expandCatalog(catalog, { signal, onProgress } = {}) {
     if (!catalog) return catalog;
+    const total = (catalog.akts?.length || 0) + (catalog.trash?.length || 0) + (catalog.editableAkt?.akt ? 1 : 0);
+    let count = 0;
+    async function prepare(akt) {
+      signal?.throwIfAborted();
+      const result = await expandAkt(akt, signal);
+      onProgress?.(++count, total);
+      return result;
+    }
     const akts = [];
-    for (const a of catalog.akts || []) akts.push(await expandAkt(a));
+    for (const a of catalog.akts || []) akts.push(await prepare(a));
     const trash = [];
-    for (const a of catalog.trash || []) trash.push(await expandAkt(a));
+    for (const a of catalog.trash || []) trash.push(await prepare(a));
     let editableAkt = catalog.editableAkt;
     if (editableAkt?.akt) {
-      editableAkt = { ...editableAkt, akt: await expandAkt(editableAkt.akt) };
+      editableAkt = { ...editableAkt, akt: await prepare(editableAkt.akt) };
     }
     return { ...catalog, akts, trash, editableAkt };
   }
@@ -376,11 +384,11 @@ const PhotoStore = (() => {
     return { ...akt, violations };
   }
 
-  async function expandAkt(akt) {
+  async function expandAkt(akt, signal) {
     if (!akt) return akt;
     const violations = [];
     for (const v of akt.violations || []) {
-      violations.push(await expandViolationPhotos({ ...v }));
+      violations.push(await expandViolationPhotos({ ...v }, signal));
     }
     return { ...akt, violations };
   }
@@ -395,10 +403,11 @@ const PhotoStore = (() => {
     return { ...violation, photo };
   }
 
-  async function expandViolationPhotos(violation) {
+  async function expandViolationPhotos(violation, signal) {
     if (!violation?.photo?.length) return violation;
     const photo = [];
     for (const p of violation.photo) {
+      signal?.throwIfAborted();
       const expanded = await expandPhotoRef(p);
       if (expanded) photo.push(expanded);
     }

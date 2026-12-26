@@ -187,3 +187,18 @@ describe('GazpromBackup', () => {
     expect(stats.organizations).toBeGreaterThan(0);
   });
 });
+
+it('tracks the source build separately from the backup format and current build', async () => {
+  const ctx = loadBackup();
+  ctx.window = { GAZPROM_WEB_BUILD: 'web-409' };
+  ctx.Blob = Blob;
+  ctx.GazpromStore.getForExport = async () => ({ akts: [], appBuild: 'web-400' });
+  const service = vm.runInContext(readFileSync(join(root, 'js/catalog-service.js'), 'utf8') + '\nCatalogService', ctx);
+  const { blob, fileName, timestamp } = await service.createBackup();
+  const data = ctx.GazpromBackup.parseJsonText(await blob.text(), fileName);
+  expect(fileName).toContain('gazprom_web-409_');
+  expect(data).toMatchObject({ version: '1.3', appBuild: 'web-409', timestamp });
+  const old = ctx.GazpromBackup.normalizeBackup({ akts: [] });
+  expect(old.appBuild).toBeNull();
+  expect(ctx.GazpromBackup.mergeBackups(old, data).appBuild).toBe('web-409');
+});

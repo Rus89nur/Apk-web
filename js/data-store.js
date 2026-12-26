@@ -210,10 +210,10 @@ const GazpromStore = (() => {
     cache = empty;
   }
 
-  async function getForExport() {
+  async function getForExport(options) {
     const data = await get();
     if (!data || typeof PhotoStore === 'undefined') return data;
-    return PhotoStore.expandCatalog(AktUtils.clone(data));
+    return PhotoStore.expandCatalog(AktUtils.clone(data), options);
   }
 
   /** Есть сохранённые акты или метка импорта бэкапа (для merge/отчётов). */

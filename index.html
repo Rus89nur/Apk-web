@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <script>window.GAZPROM_ASSET_V = '408';</script>
+  <script>window.GAZPROM_ASSET_V = '409';</script>
   <script>
   (function () {
     var mode = 'classic';
@@ -117,7 +117,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=408" id="appCss">
+  <link rel="stylesheet" href="css/app.css?v=409" id="appCss">
   <link rel="stylesheet" href="css/appearance.css?v=402" id="appearanceCss">
   <script>
   (function () {
@@ -192,7 +192,7 @@
       </div>
       <div class="sidebar-footer" id="sidebarAppBuild" aria-label="Версия веб-приложения">
         <span class="sidebar-footer__brand">программа НЕТ</span>
-        Сборка: <span data-app-build>web-408</span> · PWA
+        Сборка: <span data-app-build>web-409</span> · PWA
       </div>
     </aside>
 
@@ -215,6 +215,11 @@
         </button>
         <div class="avatar" title="Инспектор">ИП</div>
       </div>
+      <button type="button" class="backup-info" id="backupInfoBtn" title="Резервное копирование">
+        <strong id="backupCurrent"></strong>
+        <span id="backupOrigin"></span>
+        <span id="backupLoaded"></span>
+      </button>
     </header>
 
     <main class="main">
@@ -263,7 +268,7 @@
             <div class="stat-label">Черновиков</div>
           </div>
         </div>
-        <p class="app-build-id" id="appBuildId" aria-label="Версия веб-приложения">Сборка: web-408</p>
+        <p class="app-build-id" id="appBuildId" aria-label="Версия веб-приложения">Сборка: web-409</p>
       </section>
 
       <section class="screen" id="screen-wizard">
@@ -642,7 +647,7 @@
           </div>
         </div>
         <div class="card settings-app-update" id="settingsAppUpdate">
-          <p class="settings-app-update__label">Версия приложения: <strong id="settingsAppBuild">web-408</strong></p>
+          <p class="settings-app-update__label">Версия приложения: <strong id="settingsAppBuild">web-409</strong></p>
           <p class="settings-app-update__avail" id="settingsAppUpdateAvail" hidden></p>
           <p class="settings-app-update__hint">Кнопка подтягивает сборку с сайта и не откатится на более старую версию.</p>
           <button type="button" class="btn-secondary btn-sm" id="appForceRefreshBtn">Обновить приложение</button>
@@ -882,11 +887,13 @@
   <div id="backupModal" class="catalog-form-overlay" hidden>
     <div class="catalog-form-dialog card backup-modal-dialog">
       <h3>💾 Экспорт и управление копиями</h3>
+      <p class="backup-import-hint" id="backupSummary"></p>
 
       <div class="backup-modal-section">
         <h4 class="backup-modal-section-title">Экспорт — скачать копию</h4>
         <p class="backup-import-hint">Сохраните все текущие данные браузера в файл <strong>.gazprombackup</strong>. Файл можно открыть в любом браузере, в том числе на телефоне.</p>
         <button type="button" class="btn-primary" id="backupExportBtn">💾 Скачать резервную копию</button>
+        <p id="backupExportInfo" class="backup-import-hint" role="status"></p>
       </div>
 
       <hr class="backup-modal-divider">
@@ -933,7 +940,9 @@
           <button type="button" data-disk-action="upload" aria-label="Выгрузить на Яндекс Диск">Выгрузить</button>
           <button type="button" data-disk-action="download" aria-label="Загрузить с Яндекс Диска">Загрузить</button>
         </div>
+        <p id="diskLastUpload" class="backup-import-hint"></p>
         <p id="diskStatus" role="status" class="backup-import-hint"></p>
+        <button type="button" class="btn-ghost" id="diskCancel" hidden>Отменить выгрузку</button>
         <details id="diskSettings">
           <summary>Подключение Яндекс Диска</summary>
           <ol class="backup-import-hint">
@@ -983,8 +992,8 @@
   </script>
   <script src="js/idb-connection.js?v=22"></script>
   <script src="js/file-utils.js?v=1"></script>
-  <script src="js/data-store.js?v=28"></script>
-  <script src="js/photo-store.js?v=31"></script>
+  <script src="js/data-store.js?v=29"></script>
+  <script src="js/photo-store.js?v=32"></script>
   <script src="js/toast.js?v=2"></script>
   <script src="js/mobile-overlay.js?v=51"></script>
   <script src="js/akt-utils.js?v=41"></script>
@@ -1002,11 +1011,11 @@
   <script src="js/defaults-bootstrap.js?v=16"></script>
   <script src="js/registry-analytics.js?v=2"></script>
   <script src="js/violation-registry.js?v=18"></script>
-  <script src="js/catalog-service.js?v=5"></script>
-  <script src="js/backup-import.js?v=32"></script>
+  <script src="js/catalog-service.js?v=6"></script>
+  <script src="js/backup-import.js?v=33"></script>
   <script src="js/spravka-utils.js?v=4"></script>
   <script src="js/akt-search.js?v=1"></script>
-  <script src="js/ui-bindings.js?v=48"></script>
+  <script src="js/ui-bindings.js?v=49"></script>
   <script src="js/catalog-editor.js?v=23"></script>
   <script src="js/schedule-editor.js?v=15"></script>
   <script src="js/elimination-editor.js?v=18"></script>
@@ -1017,7 +1026,7 @@
   <script src="js/spravka-wizard.js?v=14"></script>
   <script src="js/short-akt-form.js?v=10"></script>
   <script src="js/appearance.js?v=272"></script>
-  <script src="js/yandex-backup.js?v=2"></script>
-  <script src="js/app.js?v=174"></script>
+  <script src="js/yandex-backup.js?v=3"></script>
+  <script src="js/app.js?v=175"></script>
 </body>
 </html>

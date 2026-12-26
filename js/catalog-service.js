@@ -78,7 +78,8 @@ const CatalogService = (() => {
   }
 
   async function createBackup(catalog, options = {}) {
-    const data = catalog ? await PhotoStore.expandCatalog(AktUtils.clone(catalog)) : await GazpromStore.getForExport();
+    const data = catalog ? await PhotoStore.expandCatalog(AktUtils.clone(catalog)) : await GazpromStore.getForExport(options);
+    options.signal?.throwIfAborted();
     if (!data) throw new Error('Нет данных для экспорта');
     const templateKey =
       typeof DocGenerator !== 'undefined' && DocGenerator.TEMPLATE_KEY
@@ -90,6 +91,7 @@ const CatalogService = (() => {
         : 'spravkaTemplate';
     const exportData = {
       version: '1.3',
+      appBuild: window.GAZPROM_WEB_BUILD,
       timestamp: new Date().toISOString(),
       akts: data.akts || [],
       comissionPeople: data.comissionPeople || [],
@@ -119,17 +121,20 @@ const CatalogService = (() => {
     const blob = new Blob([JSON.stringify(exportData, null, 2)], {
       type: 'application/json',
     });
-    const date = new Date().toISOString().slice(0, 19).replace(/[:-]/g, '').replace('T', '_');
+    const created = new Date(exportData.timestamp);
+    const date = new Date(created.getTime() - created.getTimezoneOffset() * 60000)
+      .toISOString().slice(0, 19).replace(/[:-]/g, '').replace('T', '_');
     const suffix = options.filenameSuffix ? `_${options.filenameSuffix}` : '';
-    const fileName = `gazprom${suffix}_${date}.gazprombackup`;
-    return { blob, fileName };
+    const fileName = `gazprom${suffix}_${exportData.appBuild}_${date}.gazprombackup`;
+    return { blob, fileName, timestamp: exportData.timestamp, appBuild: exportData.appBuild };
   }
 
   async function exportBackup(catalog, options = {}) {
-    const { blob, fileName } = await createBackup(catalog, options);
+    const backup = await createBackup(catalog, options);
+    const { blob, fileName } = backup;
     if (typeof GazpromFileUtils !== 'undefined') {
       GazpromFileUtils.downloadBlob(blob, fileName);
-      return;
+      return backup;
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -138,6 +143,7 @@ const CatalogService = (() => {
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    return backup;
   }
 
   return {
