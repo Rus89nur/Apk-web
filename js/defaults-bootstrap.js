@@ -205,19 +205,40 @@ const DefaultsBootstrap = (() => {
     return catalog;
   }
 
+  async function readTemplatePreset(catalog, presetId, spravka) {
+    const manifest = (await loadManifest()) || {};
+    const builtins = spravka ? manifest.spravkaTemplates : manifest.templates;
+    const builtin = builtins?.find(t => t.id === presetId);
+    if (builtin) {
+      const fallback = spravka ? LEGACY_SPRAVKA_TEMPLATE_DOCX : LEGACY_TEMPLATE_DOCX;
+      const data = await fetchTemplateBase64(builtin.docx || fallback);
+      return { data, name: builtin.name, source: 'builtin' };
+    }
+    const library = spravka ? catalog.savedSpravkaTemplates : catalog.savedTemplates;
+    const saved = library.find(t => t.id === presetId);
+    if (!saved?.data) throw new Error('Шаблон не найден');
+    return { data: saved.data, name: saved.name, source: 'custom' };
+  }
+
+  async function offerTemplateDownload(presetId, spravka) {
+    const catalog = ensureLibraries(await GazpromStore.get());
+    const { data, name } = await readTemplatePreset(catalog, presetId, spravka);
+    const fileName = /\.docx$/i.test(name) ? name : name + '.docx';
+    const ok = await GazpromToast.confirm(`Скачать «${escHtml(fileName)}»?`, {
+      title: 'Скачать шаблон Word', confirmLabel: 'Скачать',
+    });
+    if (!ok) return;
+    const bytes = Uint8Array.from(atob(data), ch => ch.charCodeAt(0));
+    const blob = new Blob([bytes], {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    GazpromFileUtils.downloadBlob(blob, fileName);
+  }
+
   async function applyTemplatePreset(presetId) {
     const catalog = ensureLibraries(await GazpromStore.get());
-    const manifest = (await loadManifest()) || {};
-    const builtin = manifest.templates?.find((t) => t.id === presetId);
-
-    if (builtin) {
-      const b64 = await fetchTemplateBase64(builtin.docx || LEGACY_TEMPLATE_DOCX);
-      await writeTemplateToCatalog(catalog, b64, builtin.name, { presetId: builtin.id, source: 'builtin' });
-    } else {
-      const saved = catalog.savedTemplates.find((t) => t.id === presetId);
-      if (!saved?.data) throw new Error('Шаблон не найден');
-      await writeTemplateToCatalog(catalog, saved.data, saved.name, { presetId: saved.id, source: 'custom' });
-    }
+    const { data, name, source } = await readTemplatePreset(catalog, presetId, false);
+    await writeTemplateToCatalog(catalog, data, name, { presetId, source });
 
     await GazpromStore.set(catalog, { skipPhotoIngest: true });
     GazpromStore.invalidateCache();
@@ -244,17 +265,8 @@ const DefaultsBootstrap = (() => {
 
   async function applySpravkaTemplatePreset(presetId) {
     const catalog = ensureLibraries(await GazpromStore.get());
-    const manifest = (await loadManifest()) || {};
-    const builtin = manifest.spravkaTemplates?.find((t) => t.id === presetId);
-
-    if (builtin) {
-      const b64 = await fetchTemplateBase64(builtin.docx || LEGACY_SPRAVKA_TEMPLATE_DOCX);
-      await writeSpravkaTemplateToCatalog(catalog, b64, builtin.name, { presetId: builtin.id, source: 'builtin' });
-    } else {
-      const saved = catalog.savedSpravkaTemplates.find((t) => t.id === presetId);
-      if (!saved?.data) throw new Error('Шаблон справки не найден');
-      await writeSpravkaTemplateToCatalog(catalog, saved.data, saved.name, { presetId: saved.id, source: 'custom' });
-    }
+    const { data, name, source } = await readTemplatePreset(catalog, presetId, true);
+    await writeSpravkaTemplateToCatalog(catalog, data, name, { presetId, source });
 
     await GazpromStore.set(catalog, { skipPhotoIngest: true });
     GazpromStore.invalidateCache();
@@ -720,8 +732,11 @@ const DefaultsBootstrap = (() => {
 
     container.querySelectorAll('[data-preset-id]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        if (btn.classList.contains('preset-card--active')) return;
         try {
+          if (btn.classList.contains('preset-card--active')) {
+            await offerTemplateDownload(btn.dataset.presetId, false);
+            return;
+          }
           GazpromToast.info('Применяю шаблон…');
           await applyTemplatePreset(btn.dataset.presetId);
           await renderTemplatePicker(container);
@@ -778,8 +793,11 @@ const DefaultsBootstrap = (() => {
 
     container.querySelectorAll('[data-preset-id]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        if (btn.classList.contains('preset-card--active')) return;
         try {
+          if (btn.classList.contains('preset-card--active')) {
+            await offerTemplateDownload(btn.dataset.presetId, true);
+            return;
+          }
           GazpromToast.info('Применяю шаблон справки…');
           await applySpravkaTemplatePreset(btn.dataset.presetId);
           await renderSpravkaTemplatePicker(container);

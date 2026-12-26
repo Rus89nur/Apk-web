@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gazprom-web-v403';
+const CACHE_NAME = 'gazprom-web-v404';
 const IS_LOCALHOST = self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
 const STATIC_ASSETS = [
   './',
@@ -26,7 +26,7 @@ const STATIC_ASSETS = [
   './js/ui-bindings.js?v=48',
   './js/doc-generator.js?v=51',
   './js/template-builder-wizard.js?v=3',
-  './js/defaults-bootstrap.js?v=15',
+  './js/defaults-bootstrap.js?v=16',
   './js/registry-analytics.js?v=2',
   './js/violation-registry.js?v=18',
   './js/catalog-service.js?v=4',
