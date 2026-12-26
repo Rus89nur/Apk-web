@@ -1514,6 +1514,39 @@ const DocGenerator = (() => {
     return result;
   }
 
+  // Word копирует язык маркера в каждую строку таблицы, даже если стиль документа русский.
+  function setAktProofingLanguage(zip) {
+    const parser = new window.DOMParser();
+    const serializer = new window.XMLSerializer();
+    for (const path of Object.keys(zip.files)) {
+      if (!/^word\/(document|styles|stylesWithEffects|settings|comments|footnotes|endnotes|header\d*|footer\d*)\.xml$/.test(path)) continue;
+      const doc = parser.parseFromString(zip.file(path).asText(), 'application/xml');
+      const root = doc.documentElement;
+      const ns = root.lookupNamespaceURI('w');
+      if (!ns) continue;
+      const elements = name => Array.from(doc.getElementsByTagNameNS(ns, name));
+      function child(parent, name, first = false) {
+        const existing = Array.from(parent.childNodes).find(n => n.namespaceURI === ns && n.localName === name);
+        if (existing) return existing;
+        const el = doc.createElementNS(ns, 'w:' + name);
+        parent.insertBefore(el, first ? parent.firstChild : null);
+        return el;
+      }
+      if (root.localName === 'styles') {
+        const defaults = child(root, 'docDefaults', true);
+        child(child(child(defaults, 'rPrDefault', true), 'rPr'), 'lang');
+      }
+      for (const text of elements('t')) {
+        const run = text.parentNode;
+        if (run.localName === 'r') child(child(run, 'rPr', true), 'lang');
+      }
+      for (const lang of elements('lang')) lang.setAttributeNS(ns, 'w:val', 'ru-RU');
+      // Убираем сохранённые результаты проверки шаблона, чтобы Word проверил новый текст.
+      for (const el of [...elements('proofErr'), ...elements('proofState')]) el.parentNode.removeChild(el);
+      zip.file(path, serializer.serializeToString(doc));
+    }
+  }
+
   async function generateFromAkt(akt, catalogOverride) {
     await ensureLibs();
 
@@ -1546,6 +1579,7 @@ const DocGenerator = (() => {
       xmlOut = colorAttentionRuns(xmlOut, attentionTag, outZip, akt.violations);
       assertValidDocumentXml(xmlOut);
       outZip.file('word/document.xml', xmlOut);
+      setAktProofingLanguage(outZip);
       blob = outZip.generate({
         type: 'blob',
         mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -1580,6 +1614,7 @@ const DocGenerator = (() => {
       xml = colorAttentionRuns(xml, attentionTag, zip, akt.violations);
       assertValidDocumentXml(xml);
       zip.file('word/document.xml', xml);
+      setAktProofingLanguage(zip);
       blob = zip.generate({
         type: 'blob',
         mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import vm from 'node:vm';
+import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import PizZip from 'pizzip';
 import { describe, it, expect, beforeAll } from 'vitest';
 
@@ -11,7 +12,7 @@ const root = join(__dirname, '..');
 function loadDocGenerator(onDownload) {
   const ctx = vm.createContext({
     console, Blob, Uint8Array, ArrayBuffer, PizZip, atob,
-    window: { docxtemplater: {} },
+    window: { DOMParser, XMLSerializer, docxtemplater: {} },
     GazpromToast: { success() {} },
     GazpromFileUtils: { downloadBlob: onDownload },
   });

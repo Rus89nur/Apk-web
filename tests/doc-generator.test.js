@@ -292,6 +292,15 @@ it.each([['plain', ''], ['curly', ''], ['plain', 'А & <Б>\nВ'], ['curly', 'А
   const output = new PizZip(await downloads[0].blob.arrayBuffer());
   const result = output.file(path).asText();
   const doc = new DOMParser().parseFromString(result, 'application/xml');
+  for (const part of ['document', 'styles', ...(attentionComment ? ['comments'] : [])]) {
+    const xml = output.file('word/' + part + '.xml').asText();
+    const parsed = new DOMParser().parseFromString(xml, 'application/xml');
+    const languages = Array.from(parsed.getElementsByTagName('w:lang'), el => el.getAttribute('w:val'));
+    expect([...new Set(languages)]).toEqual(['ru-RU']);
+    expect(xml).not.toContain('<w:proofErr');
+    expect(xml).not.toContain('<w:noProof');
+  }
+  expect(output.file('word/settings.xml').asText()).not.toContain('<w:proofState');
   const texts = Array.from(doc.getElementsByTagName('w:t'), el => el.textContent);
   expect(texts.filter(t => t.includes('12 кВ'))).toEqual(['12 кВ: проверка']);
   expect(texts.filter(t => t.includes(title)).at(-1)).toBe(title);
