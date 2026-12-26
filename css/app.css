@@ -10679,3 +10679,26 @@ html[data-appearance="system"][data-scheme="dark"] .attention-dialog textarea {
   background: #181a21;
   border-color: #8992a4;
 }
+
+.disk-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.disk-actions button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 4px;
+  border: 0;
+  border-radius: 10px;
+  color: #fff;
+  font: inherit;
+  font-size: clamp(13px, 3.6vw, 15px);
+  font-weight: 700;
+  cursor: pointer;
+}
+.disk-actions [data-disk-action="upload"] { background: #15783d; }
+.disk-actions [data-disk-action="download"] { background: #bc2831; }
+.disk-actions button:enabled:hover { filter: brightness(.9); }
+.disk-actions button:disabled { opacity: .65; cursor: wait; }

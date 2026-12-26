@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <script>window.GAZPROM_ASSET_V = '407';</script>
+  <script>window.GAZPROM_ASSET_V = '408';</script>
   <script>
   (function () {
     var mode = 'classic';
@@ -117,7 +117,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=402" id="appCss">
+  <link rel="stylesheet" href="css/app.css?v=408" id="appCss">
   <link rel="stylesheet" href="css/appearance.css?v=402" id="appearanceCss">
   <script>
   (function () {
@@ -192,7 +192,7 @@
       </div>
       <div class="sidebar-footer" id="sidebarAppBuild" aria-label="Версия веб-приложения">
         <span class="sidebar-footer__brand">программа НЕТ</span>
-        Сборка: <span data-app-build>web-407</span> · PWA
+        Сборка: <span data-app-build>web-408</span> · PWA
       </div>
     </aside>
 
@@ -263,7 +263,7 @@
             <div class="stat-label">Черновиков</div>
           </div>
         </div>
-        <p class="app-build-id" id="appBuildId" aria-label="Версия веб-приложения">Сборка: web-407</p>
+        <p class="app-build-id" id="appBuildId" aria-label="Версия веб-приложения">Сборка: web-408</p>
       </section>
 
       <section class="screen" id="screen-wizard">
@@ -642,7 +642,7 @@
           </div>
         </div>
         <div class="card settings-app-update" id="settingsAppUpdate">
-          <p class="settings-app-update__label">Версия приложения: <strong id="settingsAppBuild">web-407</strong></p>
+          <p class="settings-app-update__label">Версия приложения: <strong id="settingsAppBuild">web-408</strong></p>
           <p class="settings-app-update__avail" id="settingsAppUpdateAvail" hidden></p>
           <p class="settings-app-update__hint">Кнопка подтягивает сборку с сайта и не откатится на более старую версию.</p>
           <button type="button" class="btn-secondary btn-sm" id="appForceRefreshBtn">Обновить приложение</button>
@@ -890,29 +890,6 @@
       </div>
 
       <hr class="backup-modal-divider">
-
-      <div class="backup-modal-section">
-        <h4 class="backup-modal-section-title">Яндекс Диск</h4>
-        <p class="backup-import-hint">Каждая копия сохраняется отдельно в папке приложения APK-backups. При загрузке используется самая новая копия. Параметры объединения и импорта без фото — ниже.</p>
-        <div class="backup-import-actions">
-          <button type="button" class="btn-primary" data-disk-action="upload">Выгрузить на Яндекс Диск</button>
-          <button type="button" class="btn-ghost" data-disk-action="download">Загрузить с Яндекс Диска</button>
-        </div>
-        <p id="diskStatus" role="status" class="backup-import-hint"></p>
-        <details id="diskSettings">
-          <summary>Подключение Яндекс Диска</summary>
-          <ol class="backup-import-hint">
-            <li>Войдите в свой Яндекс ID и <a href="https://oauth.yandex.ru/client/new" target="_blank" rel="noopener noreferrer">создайте приложение</a> с названием «АПК». Выберите веб-сервисы.</li>
-            <li>В поле Redirect URI вставьте этот адрес<br><code id="diskRedirect" style="overflow-wrap:anywhere;user-select:all"></code></li>
-            <li>Разрешите доступ к папке приложения на Диске (cloud_api:disk.app_folder). После создания скопируйте ClientID и вставьте ниже.</li>
-            <li>Нажмите нужную кнопку выше. На всех устройствах используйте тот же ClientID и аккаунт Яндекса.</li>
-          </ol>
-          <p class="backup-import-hint">Пароль, токен и Client Secret сюда не вводите.</p>
-          <label>ClientID<input id="diskClientId" data-no-capitalize data-no-spellcheck autocorrect="off" class="form-control" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
-          <button type="button" class="btn-ghost" id="diskDisconnect">Сбросить подключение</button>
-        </details>
-      </div>
-      <hr class="backup-modal-divider">
       <div class="backup-modal-section backup-import-card">
         <h4 class="backup-modal-section-title">Импорт — загрузить копию</h4>
         <p class="backup-import-hint">
@@ -945,6 +922,30 @@
         </label>
         <div id="backupPreview" class="backup-preview" hidden></div>
         <p id="backupImportMessage" class="backup-import-message" role="status"></p>
+      </div>
+
+      <hr class="backup-modal-divider">
+
+      <div class="backup-modal-section">
+        <h4 class="backup-modal-section-title">Яндекс Диск</h4>
+        <p class="backup-import-hint">Каждая копия сохраняется отдельно в папке приложения APK-backups. При загрузке используется самая новая копия. Параметры объединения и импорта без фото — выше.</p>
+        <div class="disk-actions">
+          <button type="button" data-disk-action="upload" aria-label="Выгрузить на Яндекс Диск">Выгрузить</button>
+          <button type="button" data-disk-action="download" aria-label="Загрузить с Яндекс Диска">Загрузить</button>
+        </div>
+        <p id="diskStatus" role="status" class="backup-import-hint"></p>
+        <details id="diskSettings">
+          <summary>Подключение Яндекс Диска</summary>
+          <ol class="backup-import-hint">
+            <li>Войдите в свой Яндекс ID и <a href="https://oauth.yandex.ru/client/new" target="_blank" rel="noopener noreferrer">создайте приложение</a> с названием «АПК». Выберите веб-сервисы.</li>
+            <li>В поле Redirect URI вставьте этот адрес<br><code id="diskRedirect" style="overflow-wrap:anywhere;user-select:all"></code></li>
+            <li>Разрешите доступ к папке приложения на Диске (cloud_api:disk.app_folder). После создания скопируйте ClientID и вставьте ниже.</li>
+            <li>Нажмите нужную кнопку выше. На всех устройствах используйте тот же ClientID и аккаунт Яндекса.</li>
+          </ol>
+          <p class="backup-import-hint">Пароль, токен и Client Secret сюда не вводите.</p>
+          <label>ClientID<input id="diskClientId" data-no-capitalize data-no-spellcheck autocorrect="off" class="form-control" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
+          <button type="button" class="btn-ghost" id="diskDisconnect">Сбросить подключение</button>
+        </details>
       </div>
 
       <div class="catalog-form-actions">

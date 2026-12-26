@@ -1,10 +1,10 @@
-const CACHE_NAME = 'gazprom-web-v407';
+const CACHE_NAME = 'gazprom-web-v408';
 const IS_LOCALHOST = self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './css/app.css?v=402',
+  './css/app.css?v=408',
   './css/appearance.css?v=402',
   './js/appearance.js?v=272',
   './js/idb-connection.js?v=22',
