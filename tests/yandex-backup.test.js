@@ -10,6 +10,7 @@ function disk(fetch, fileName = "gazprom_web-409_20261225_120000.gazprombackup")
     open(method, url) { this.url = url; }
     send(body) {
       sent(this.url, body);
+      this.upload.onprogress({ loaded: body.size / 2 });
       this.upload.onprogress({ loaded: body.size });
       this.status = 201;
       this.onload();
@@ -28,7 +29,10 @@ it('uploads to a new file without forwarding the OAuth header', async () => {
     .mockResolvedValueOnce(Response.json({ href: 'https://up.disk.yandex.net/upload' }))
     .mockResolvedValueOnce(new Response(null, { status: 201 }));
   const { api, fileName, blob, sent } = disk(fetch);
-  expect((await api.upload(new AbortController(), vi.fn())).fileName).toBe(fileName);
+  const update = vi.fn();
+  expect((await api.upload(new AbortController(), update)).fileName).toBe(fileName);
+  expect(update).toHaveBeenCalledWith(expect.stringContaining('Выгрузка'), 50);
+  expect(update).toHaveBeenLastCalledWith('Выгрузка завершена', 100);
   const params = new URL(fetch.mock.calls[1][0]).searchParams;
   expect(params.get('path')).toBe('app:/APK-backups/' + fileName);
   expect(params.get('overwrite')).toBe('false');
@@ -43,7 +47,7 @@ it.each(['gazprom_20261225_120000.gazprombackup', 'gazprom_web-409_20261225_1200
     { type: 'file', name: 'other.json' }, { type: 'file', name: fileName, size: 100 },
   ] } })).mockResolvedValueOnce(Response.json({ href: 'https://down.disk.yandex.ru/download' }))
     .mockResolvedValueOnce(new Response('short'));
-  await expect(api.latest()).rejects.toThrow('Размер копии');
+  await expect(api.latest(new AbortController(), vi.fn())).rejects.toThrow('Размер копии');
   expect(new URL(fetch.mock.calls[0][0]).searchParams.get('sort')).toBe('-created');
   expect(new URL(fetch.mock.calls[1][0]).searchParams.get('path')).toBe('app:/APK-backups/' + fileName);
 });
@@ -82,4 +86,33 @@ it('stops stalled uploads and accepts cancellation', async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('reports download progress by byte count and completes after size verification', async () => {
+  const fetch = vi.fn();
+  const { api, fileName } = disk(fetch);
+  const bytes = new TextEncoder().encode('abcdefgh');
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes.slice(0, 2));
+      controller.enqueue(bytes.slice(2));
+      controller.close();
+    },
+  });
+  fetch.mockResolvedValueOnce(Response.json({ _embedded: { total: 1, items: [
+    { type: 'file', name: fileName, size: 8 },
+  ] } })).mockResolvedValueOnce(Response.json({ href: 'https://down.disk.yandex.ru/download' }))
+    .mockResolvedValueOnce(new Response(stream));
+  const update = vi.fn();
+  const file = await api.latest(new AbortController(), update);
+  expect(await file.text()).toBe('abcdefgh');
+  expect(update.mock.calls.map(([, percent]) => percent)).toEqual([undefined, 0, 25, 99, 100]);
+});
+
+it('cancels a stalled download before importing data', async () => {
+  const { api } = disk(() => new Promise(() => {}));
+  const controller = new AbortController();
+  const download = api.latest(controller, vi.fn());
+  controller.abort(new Error('cancelled'));
+  await expect(download).rejects.toThrow('cancelled');
 });

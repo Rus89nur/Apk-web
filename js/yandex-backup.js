@@ -80,8 +80,8 @@ const YandexBackup = (() => {
       signal.addEventListener('abort', stop, { once: true });
       xhr.onloadend = () => signal.removeEventListener('abort', stop);
       xhr.upload.onprogress = event => {
-        if (event.loaded >= blob.size) report('Файл передан. Жду подтверждения Яндекс Диска…');
-        else report('Передача на Диск — ' + Math.floor(100 * event.loaded / blob.size) + '% из ' + GazpromBackup.formatBytes(blob.size));
+        if (event.loaded >= blob.size) report('Жду подтверждения Яндекс Диска…', 99);
+        else reportBytes(report, 'Выгрузка', event.loaded, blob.size);
       };
       xhr.onabort = () => reject(signal.reason);
       xhr.onerror = () => reject(new Error('Связь с Диском прервалась. Проверьте папку APK-backups перед повтором.'));
@@ -93,13 +93,18 @@ const YandexBackup = (() => {
     });
   }
 
-  async function upload(controller, update) {
+  function reportBytes(report, label, loaded, total) {
+    const percent = total > 0 ? Math.min(99, Math.floor(100 * loaded / total)) : 0;
+    report(label + ' — ' + GazpromBackup.formatBytes(loaded) + ' из ' + GazpromBackup.formatBytes(total), percent);
+  }
+
+  async function withProgress(controller, update, task) {
     const { signal } = controller;
     let timer;
-    function report(message) {
+    function report(message, percent) {
       signal.throwIfAborted();
       clearTimeout(timer);
-      update(message);
+      update(message, percent);
       timer = setTimeout(() => controller.abort(new Error(
         message + ' Нет прогресса 2 минуты. Проверьте папку APK-backups перед повтором.'
       )), 120000);
@@ -107,10 +112,18 @@ const YandexBackup = (() => {
     const stopped = new Promise((_, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
     });
-    async function perform() {
-      report('Готовлю данные и фотографии…');
+    try {
+      return await Promise.race([task(report, signal), stopped]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function upload(controller, update) {
+    return withProgress(controller, update, async (report, signal) => {
+      report('Готовлю данные и фотографии…', 0);
       const backup = await CatalogService.createBackup(null, {
-        signal, onProgress: (done, total) => report('Подготовка актов и фото — ' + done + ' из ' + total),
+        signal, onProgress: (done, total) => report('Подготовка актов и фото — ' + done + ' из ' + total, Math.floor(100 * done / total)),
       });
       const { blob, fileName } = backup;
       report('Проверяю папку APK-backups…');
@@ -118,28 +131,45 @@ const YandexBackup = (() => {
       report('Получаю ссылку для выгрузки…');
       const link = await api('/upload', { path: folder + '/' + fileName, overwrite: 'false' }, 'GET', signal);
       const url = transferUrl(link);
-      report('Передача на Диск — 0% из ' + GazpromBackup.formatBytes(blob.size));
+      reportBytes(report, 'Выгрузка', 0, blob.size);
       await sendBackup(url, blob, signal, report);
+      report('Выгрузка завершена', 100);
       return backup;
-    }
-    try {
-      return await Promise.race([perform(), stopped]);
-    } finally {
-      clearTimeout(timer);
-    }
+    });
   }
 
-  async function latest() {
+  function latest(controller, update) {
+    return withProgress(controller, update, downloadLatest);
+  }
+
+  async function downloadLatest(report, signal) {
+    report('Ищу последнюю копию…');
     for (let offset = 0; ; offset += 100) {
-      const result = await api('', { path: folder, sort: '-created', limit: 100, offset });
+      const result = await api('', { path: folder, sort: '-created', limit: 100, offset }, 'GET', signal);
       const { items, total } = result._embedded;
       const item = items.find(x => x.type === 'file' && /^gazprom_(?:web-\d+_)?\d{8}_\d{6}\.gazprombackup$/.test(x.name));
       if (item) {
-        const link = await api('/download', { path: folder + '/' + item.name });
-        const response = await fetch(transferUrl(link), { cache: 'no-store', credentials: 'omit' });
+        const link = await api('/download', { path: folder + '/' + item.name }, 'GET', signal);
+        reportBytes(report, 'Загрузка', 0, item.size);
+        const response = await fetch(transferUrl(link), { signal, cache: 'no-store', credentials: 'omit' });
         if (!response.ok) throw new Error('Ошибка загрузки (' + response.status + ').');
-        const file = new File([await response.blob()], item.name, { type: 'application/json' });
+        let loaded = 0;
+        const reader = response.body.getReader();
+        const chunks = [];
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          loaded += value.byteLength;
+          if (loaded > item.size) {
+            await reader.cancel();
+            throw new Error('Размер копии не совпадает. Повторите загрузку.');
+          }
+          chunks.push(value);
+          reportBytes(report, 'Загрузка', loaded, item.size);
+        }
+        const file = new File(chunks, item.name, { type: 'application/json' });
         if (file.size !== item.size) throw new Error('Размер копии не совпадает. Повторите загрузку.');
+        report('Файл загружен. Проверяю данные…', 100);
         return file;
       }
       if (!items.length || offset + items.length >= total) break;
@@ -152,6 +182,16 @@ const YandexBackup = (() => {
     const settings = document.getElementById('diskSettings');
     const status = document.getElementById('diskStatus');
     const cancel = document.getElementById('diskCancel');
+    const progress = document.getElementById('diskProgress');
+    const bar = document.getElementById('diskBar');
+    const percentLabel = document.getElementById('diskPercent');
+    function update(message, percent) {
+      status.textContent = message;
+      progress.hidden = false;
+      if (percent == null) bar.removeAttribute('value');
+      else bar.value = percent;
+      percentLabel.textContent = percent == null ? '…' : percent + '%';
+    }
     const buttons = document.querySelectorAll('[data-disk-action]');
     const lastUpload = document.getElementById('diskLastUpload');
     const uploadKey = 'apk.disk.lastUpload';
@@ -168,12 +208,14 @@ const YandexBackup = (() => {
     readUpload();
     input.addEventListener('input', readUpload);
     disconnect.onclick = () => {
+      progress.hidden = true;
       token = connectedId = input.value = '';
       showUpload(null);
       try { localStorage.removeItem(clientKey); localStorage.removeItem(uploadKey); } catch {}
       status.textContent = 'Подключение сброшено на этом устройстве.';
     };
     async function run(action) {
+      progress.hidden = true;
       const id = normalizeClientId(input.value);
       input.value = id;
       if (!/^[a-zA-Z0-9_-]{16,64}$/.test(id)) {
@@ -189,21 +231,22 @@ const YandexBackup = (() => {
         await authorize(id);
         try { localStorage.setItem(clientKey, id); } catch {}
         settings.open = false;
-        if (action === 'upload') {
-          const controller = new AbortController();
-          cancel.hidden = false;
-          cancel.onclick = () => controller.abort(new Error('Выгрузка отменена. Данные в программе сохранены.'));
-          const { fileName, appBuild, timestamp } = await upload(controller, message => {
-            status.textContent = message;
-          });
+        const controller = new AbortController();
+        const uploading = action === 'upload';
+        cancel.hidden = false;
+        cancel.textContent = uploading ? 'Отменить выгрузку' : 'Отменить загрузку';
+        cancel.onclick = () => controller.abort(new Error('Операция отменена. Данные в программе сохранены.'));
+        bar.setAttribute('aria-label', uploading ? 'Выгрузка на Яндекс Диск' : 'Загрузка с Яндекс Диска');
+        if (uploading) {
+          const { fileName, appBuild, timestamp } = await upload(controller, update);
           const info = { id, appBuild, timestamp };
           try { localStorage.setItem(uploadKey, JSON.stringify(info)); } catch {}
           showUpload(info);
           status.textContent = 'Сохранено в APK-backups — ' + fileName;
           GazpromToast.success('Копия сохранена на Яндекс Диске');
         } else {
-          status.textContent = 'Загружаю последнюю копию…';
-          const file = await latest();
+          const file = await latest(controller, update);
+          cancel.hidden = true;
           const parsed = await GazpromBackup.parseFile(file);
           const stats = GazpromBackup.getStats(parsed);
           if (document.getElementById('backupModal').hidden) {
@@ -216,10 +259,15 @@ const YandexBackup = (() => {
             `Копия от ${GazpromBackup.backupLabel(stats)}. Актов: ${stats.akts}. Записей реестра: ${stats.registry}.<br>${prompt}`,
             { title: 'Восстановление с Яндекс Диска', confirmLabel: merge ? 'Объединить' : 'Заменить' }
           );
-          status.textContent = ok ? '' : 'Загрузка отменена. Данные не изменены.';
-          if (ok) await restore(file, { parsed, merge });
+          progress.hidden = true;
+          status.textContent = ok ? 'Восстанавливаю данные…' : 'Загрузка отменена. Данные не изменены.';
+          if (ok) {
+            await restore(file, { parsed, merge });
+            status.textContent = '';
+          }
         }
       } catch (error) {
+        progress.hidden = true;
         status.textContent = error instanceof TypeError ? 'Не удалось связаться с Яндекс Диском. Проверьте подключение и доступ.' : error.message;
       } finally {
         cancel.hidden = true;

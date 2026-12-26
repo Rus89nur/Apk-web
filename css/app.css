@@ -10736,3 +10736,12 @@ html[data-appearance="system"][data-scheme="dark"] .attention-dialog textarea {
   body.gazprom-mobile-shell { --gazprom-mobile-header-block: calc(60px + env(safe-area-inset-top, 0px)); }
   body.gazprom-mobile-shell .header-title { font-size: 14px; }
 }
+
+#diskProgress:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+}
+#diskBar { flex: 1; min-width: 0; height: 18px; accent-color: var(--primary); }
+#diskPercent { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
